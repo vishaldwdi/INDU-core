@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "indu-core"
+version = "0.1.0"
+description = "I.N.D.U.: An OpenTelemetry-Instrumented RAG and Socratic Cognitive Scaffolding Evaluation Harness for Digital History"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Vishal Dwivedi", email = "vishaldwdi@outlook.com" }
+]
+keywords = [
+    "digital-history",
+    "digital-humanities",
+    "retrieval-augmented-generation",
+    "cognitive-scaffolding",
+    "icap-framework",
+    "aiops",
+    "opentelemetry",
+    "openinference"
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Sociology :: History"
+]
+dependencies = [
+    "pydantic>=2.0.0",
+    "opentelemetry-api>=1.20.0",
+    "opentelemetry-sdk>=1.20.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+    "cffconvert>=2.0.0"
+]
+
+[project.urls]
+Homepage = "https://github.com/vishaldwdi/INDU-core"
+Repository = "https://github.com/vishaldwdi/INDU-core.git"
+Issues = "https://github.com/vishaldwdi/INDU-core/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["indu_eval*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --strict-markers"

@@ -1,0 +1,40 @@
+name: CI Validation & Test Suite
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-and-test:
+    name: Validate Metadata and Run Test Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install cffconvert pytest pytest-cov pyyaml opentelemetry-api opentelemetry-sdk pydantic
+          pip install -e .
+
+      - name: Validate CITATION.cff with cffconvert
+        run: |
+          cffconvert --validate -i CITATION.cff
+
+      - name: Validate JSON Schema & Syntax (.zenodo.json and codemeta.json)
+        run: |
+          python -c "import json; json.load(open('.zenodo.json', 'r', encoding='utf-8')); json.load(open('codemeta.json', 'r', encoding='utf-8')); print('JSON files are valid syntax.')"
+
+      - name: Run Smoke and Regression Test Suite
+        run: |
+          pytest

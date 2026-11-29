@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software or evaluation harness in your research, please cite it using the metadata below."
+title: "I.N.D.U.: An OpenTelemetry-Instrumented RAG and Socratic Cognitive Scaffolding Evaluation Harness for Digital History"
+abstract: "A clean-room, open-source doctoral research software harness for benchmarking source-bounded historical inquiry, Socratic cognitive scaffolding, and OpenTelemetry/OpenInference AIOps observability in digital humanities."
+version: "0.1.0"
+date-released: "2026-11-29"
+license: "Apache-2.0"
+type: software
+repository-code: "https://github.com/vishaldwdi/INDU-core"
+authors:
+  - given-names: "Vishal"
+    family-names: "Dwivedi"
+    affiliation: "Universidade de Santiago de Compostela"
+keywords:
+  - "digital history"
+  - "digital humanities"
+  - "retrieval-augmented generation"
+  - "cognitive scaffolding"
+  - "ICAP framework"
+  - "AIOps"
+  - "OpenTelemetry"
+  - "OpenInference"

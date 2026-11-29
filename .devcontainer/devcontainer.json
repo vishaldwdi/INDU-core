@@ -1,0 +1,44 @@
+{
+  "name": "I.N.D.U. Research & Evaluation Environment",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest",
+      "enableOnDataRoot": true
+    }
+  },
+  "forwardPorts": [5678, 6006, 6333],
+  "portsAttributes": {
+    "5678": {
+      "label": "n8n Visual Orchestration (v2.33.0+)",
+      "onAutoForward": "notify"
+    },
+    "6006": {
+      "label": "Arize Phoenix Observability UI",
+      "onAutoForward": "notify"
+    },
+    "6333": {
+      "label": "Qdrant Vector Engine",
+      "onAutoForward": "ignore"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.testing.pytestArgs": [
+          "tests"
+        ],
+        "python.testing.unittestEnabled": false,
+        "python.testing.pytestEnabled": true
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "redhat.vscode-yaml",
+        "tamasfe.even-better-toml"
+      ]
+    }
+  },
+  "postCreateCommand": "python -m pip install --upgrade pip && pip install -e .[dev]"
+}
