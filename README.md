@@ -37,7 +37,7 @@ This repository strictly segregates project-authored code from external dependen
 
 - **Project-Authored Code:** All original evaluation code, schemas, and test harnesses authored in this repository are released under the [Apache License, Version 2.0](LICENSE).
 - **n8n:** Referenced as an optional low-code orchestration engine. Distributed as **source-available fair-code under the Sustainable Use License (not OSI open-source)**.
-- **Marker:** Used for archival document and PDF conversion pipelines. Marker code is licensed under GPL-3.0, while associated model weights are subject to distinct model-weight licenses and terms from their respective upstream authors.
+- **Marker:** Used for archival document and PDF conversion pipelines. Marker code is licensed under GPL-3.0, while associated model weights are subject to modified Open Rail-M model weights licenses and terms from their respective upstream authors.
 - **OpenInference:** Instrumentation standards and semantic convention libraries are licensed under **Apache-2.0**.
 - **Arize Phoenix:** Observability visualization and evaluation platform licensed under the **Elastic License 2.0 (ELv2)**.
 
@@ -58,8 +58,13 @@ INDU-core/
 │   └── EVALUATION_PROTOCOL.md  # Standardized evaluation protocol specification
 ├── indu_eval/                  # Core evaluation harness package
 │   ├── __init__.py             # Package declaration (__version__ = "0.1.0")
+│   ├── cascade.py              # Rate-limit-aware multi-provider inference cascade
+│   ├── config.py               # Safe environment configuration and URL validation
+│   ├── provenance.py           # Paginated chunk parser and archival data model
+│   └── telemetry.py            # Privacy-by-default OpenTelemetry / OpenInference helper
 ├── tests/                      # Automated test suite
-│   └── test_smoke.py           # Smoke and sanity verification tests
+│   ├── test_core_modules.py    # Unit tests for core harness modules
+│   └── test_smoke.py           # Smoke, metadata, and IP firewall verification
 ├── .gitignore                  # Git ignore rules for Python, caches, and local stores
 ├── .zenodo.json                # Synchronized Zenodo release metadata
 ├── CITATION.cff                # FAIR4RS citation metadata (CFF 1.2.0)

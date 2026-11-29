@@ -1,7 +1,7 @@
 # I.N.D.U. Evaluation Protocol Specification
-### Standardized Benchmark and AIOps Observability Protocol for Historical Inquiry Simulation
+### Standardized Empirical Benchmark, Socratic Scaffolding, and AIOps Observability Protocol
 
-> **Protocol Status:** `AWAITING PROTOCOL FREEZE (v0.1.0-draft)`  
+> **Protocol Status:** `STATUS: DRAFT — READY FOR PRE-EXECUTION FREEZE`  
 > **Academic Affiliation:** Universidade de Santiago de Compostela (USC), Department of History — Economic & Social History Research Line  
 > **Repository:** [https://github.com/vishaldwdi/INDU-core](https://github.com/vishaldwdi/INDU-core)  
 > **License:** Apache-2.0  
@@ -12,109 +12,79 @@
 
 This document establishes the standardized empirical evaluation protocol for **I.N.D.U. (Interactive Neural Dialogue for Universities)**. 
 
-The evaluation framework assesses:
-1. **Evidentiary Rigor & Source-Bounding:** Preventing synthetic anachronism, hallucinations, and ungrounded assertions when querying digitized primary source archives.
-2. **Cognitive Scaffolding & Pedagogical Agency:** Measuring the degree to which conversational interactions stimulate student inquiry (guided historical thinking) rather than presenting unsolicited answers, evaluated against the **ICAP framework** (Interactive, Constructive, Active, Passive).
-3. **Observability & Trace Auditability:** End-to-end telemetry propagation via OpenTelemetry and OpenInference standards to support rigorous scientific replayability.
+The evaluation framework rigorously operationalizes three research questions (RQs) aligned with the doctoral research line:
+1. **RQ1 (Archival OCR & Evidentiary Grounding):** How robust are open-weights and cloud-tier RAG pipelines against severe historical OCR degradation, and to what extent do automated metrics capture ungrounded hallucinations vs. legitimate historical inference?
+2. **RQ2 (Source-Bounded Socratic Scaffolding):** Can conversational guardrails guide student historical inquiry without cognitive preemption (preemptively solving the historical interpretation puzzle), stimulating Interactive and Constructive engagement under the **ICAP framework**?
+3. **RQ3 (Adversarial Red-Teaming & Cascade Epistemic Drift):** How do zero-cost multi-provider model cascades (NVIDIA NIM and Mistral AI opt-out endpoints) impact epistemic consistency, latency, and failure attribution under rate-limited (HTTP 429/503) failover conditions?
 
 ---
 
-## 2. Corpus Splits & Historical Provenance
+## 2. Benchmark Strands & Empirical Corpora
 
-To prevent data contamination and ensure valid out-of-sample generalization, the evaluation corpus is divided into stratified splits:
+The protocol evaluates three rigorous empirical strands replacing generic dataset splits with curated public benchmarks and frozen historical query sets:
 
-| Split Identifier | Domain / Source Corpus | Era / Coverage | Primary Document Types | Split Share |
-|---|---|---|---|---|
-| `CORPUS-HIST-TRAIN` | Public domain archival press & diplomatic records | Late 19th c. – Mid 20th c. | Newspaper articles, dispatches, telegrams | 60% |
-| `CORPUS-HIST-VAL` | Regional socioeconomic records (Galician & Iberian trade) | Early to mid 20th c. | Port manifests, industrial records, acts | 20% |
-| `CORPUS-HIST-TEST` | Frozen evaluation gold-standard query set | 19th – 20th c. curated benchmarks | Source-grounded Q&A pairs & counterfactuals | 20% |
+### 2.1 Strand 1: Archival OCR & Grounding (RQ1)
+- **Primary Benchmark Corpora:**
+  - `Bhawna/ChroniclingAmericaQA`: 150 stratified items × 2 OCR conditions (`raw_ocr` vs. GPT-3.5 Turbo corrected `context`) × 3 models = 900 generation runs + 900 evaluation units.
+  - `Bhawna/MultiOCR-QA`: 150 stratified items (75 English + 75 French) × 2 OCR conditions (`raw_ocr` vs. corrected `context`) × 3 models = 900 generation runs + 900 evaluation units.
+- **Evaluation Dimensions:**
+  - Automated RAGAS metrics: `faithfulness`, `context_precision`, `context_recall`, and `noise_sensitivity`.
+  - **Archival Abstention Check:** Explicit detection of refusal/abstention when the retrieved passage lacks sufficient evidence to answer the query, penalizing ungrounded extrapolation.
 
-### Source-Bounding Rules:
-- All retrieval passages MUST preserve exact archival metadata (source archive identifier, series, box, page, date, repository permalink).
-- Negative test cases MUST test rejection: queries seeking details outside the retrieved passages must trigger explicit provenance disclaimers rather than speculative generation.
+### 2.2 Strand 2: Source-Bounded Socratic Scaffolding (RQ2)
+- **Pedagogical Framework:**
+  - Cross-domain anti-telling calibration baseline using `eth-nlped/mathdial` (establishing algorithmic metrics for tutor restraint vs. direct answer leakage).
+  - Dedicated **Archival-Grounded Historical-Perspective Socratic Dialogue Arm**: 100 5-turn scenarios × 3 models testing Base RAG Prompt vs. Socratic ICAP Guardrail (1,500 tutor generations + 1,500 evaluation units).
+- **Evaluation Metrics:**
+  - `Success@5`: Proportion of dialogues where the learner formulates the historical inference within 5 turns.
+  - `Telling@5`: Proportion of dialogues where the system prematurely reveals the factual/interpretive answer instead of guiding student sourcing.
+  - DeepEval `GEval` rubrics scored by a cross-family LLM judge assessing Sam Wineburg's heuristics (Sourcing, Contextualization, Corroboration) and Chi & Wylie's ICAP cognitive states.
 
----
-
-## 3. Evaluation Gates & Metric Thresholds
-
-The automated evaluation pipeline is enforced across three testing gates:
-
-```mermaid
-flowchart LR
-    A["Retrieval Passages"] --> B["Gate 1: RAGAS Core"]
-    B --> C["Gate 2: DeepEval Guardrails"]
-    C --> D["Gate 3: Promptfoo Regressions"]
-    D --> E["Passed Evaluation Run"]
-```
-
-### 3.1 Gate 1: RAGAS Automated Gates
-- **Faithfulness ($\ge 0.85$):** Evaluates whether claims in the model response are strictly entailed by the retrieved context.
-- **Answer Relevance ($\ge 0.80$):** Assesses whether the generated response directly addresses the user query.
-- **Context Precision ($\ge 0.80$):** Measures the signal-to-noise ratio in top-$k$ retrieved chunks.
-- **Context Recall ($\ge 0.80$):** Measures whether all relevant evidence required to formulate the answer was retrieved.
-
-### 3.2 Gate 2: DeepEval Semantic & Hallucination Gates
-- **Hallucination Metric ($\le 0.10$):** Strict penalty for fabricated historical entities, false dates, or unattributed citations.
-- **G-Eval Historical Heuristic Alignment ($\ge 4.0 / 5.0$):** Evaluates the presence of Sam Wineburg's core heuristics:
-  - *Sourcing:* Who wrote this, when, and for what purpose?
-  - *Contextualization:* Situate the document in its temporal and social landscape.
-  - *Corroboration:* Compare against concurrent primary accounts.
-
-### 3.3 Gate 3: Promptfoo Deterministic Assertions
-- Regex-based checks for forbidden ungrounded assertions.
-- Output formatting verification (verbatim citations, markdown citation syntax).
-- Latency and token expenditure budget compliance.
+### 2.3 Strand 3: Adversarial Red-Teaming & Cascade Epistemic Drift (RQ3)
+- **Adversarial Testing:**
+  - `Promptfoo` YAML assertions testing resistance against historical anachronism, sycophancy, prompt injection, and temporal hallucination (explicit pass threshold: `threshold: 0.8` across 600 executions).
+- **Multi-Provider Zero-Cost Cascade:**
+  - Tier 1: NVIDIA NIM Free Tier (`nemotron-3.5-lightning-30b-a3b`).
+  - Tier 2: `deepseek-ai/deepseek-v4.1-flash` strictly routed via NVIDIA NIM (strict architectural constraint: **never dispatching calls to `api.deepseek.com`**).
+  - Tier 3: Mistral Free Tier (`mistral-small-latest` with verified data-training opt-out).
+  - Evaluation Judge: `nemotron-3-ultra-550b-a55b` via NIM.
+- **Failure Attribution & Epistemic Drift:**
+  - Continuous OpenTelemetry/OpenInference span attribution categorizing failures into `RETRIEVER`, `AGENT/GUARDRAIL`, or `LLM`.
+  - Measuring **Cross-Tier Epistemic Drift**: quantifying changes in faithfulness ($\Delta \text{Faithfulness}$) and cognitive restraint ($\Delta \text{Telling@5}$) when failover occurs under simulated HTTP 429/503 rate limits.
 
 ---
 
-## 4. Historical-Perspective Socratic Arm
+## 3. Human-Historian Calibration Protocol
 
-A primary objective of I.N.D.U. is evaluating **pedagogical dialogue scaffolding** without preempting student cognition:
+To ground automated metric thresholds in expert disciplinary consensus:
 
-1. **Cognitive State Classification (ICAP):**
-   - **Interactive (I):** Dialogue prompts counter-questions, hypothesis generation, and evidence weighing.
-   - **Constructive (C):** Learner formulates explanatory inferences grounded in sources.
-   - **Active (A):** Learner identifies and selects relevant documentary evidence.
-   - **Passive (P):** Learner passively receives a summarized answer (Target rate: $\le 10\%$ in Socratic mode).
-2. **Socratic Guiding Heuristics:**
-   - When a student asks a direct factual question about a historical event, the Socratic arm provides a guided question directing attention to a specific passage in the retrieved primary source.
-   - Guard against cognitive preemption: the harness flags and penalizes instances where the agent solves the historical interpretation puzzle for the student.
-
----
-
-## 5. Human-Historian Cohen's Kappa Calibration Protocol
-
-To validate automated evaluation gates against expert domain consensus:
-
-1. **Dual-Annotator Blind Sampling:**
-   - A random sample of $N = 100$ evaluation turns is independently scored by two trained historians (postgraduate or faculty level in historical methodology).
-   - Scoring criteria: Evidentiary Grounding (1–5), Historical Nuance (1–5), Socratic Restraint (1–5).
-2. **Inter-Rater Reliability Threshold:**
-   - **Cohen's Kappa ($\kappa$):** Target inter-rater agreement of $\kappa \ge 0.70$ (substantial agreement).
-   - Calibration runs with $\kappa < 0.70$ trigger a qualitative rubric review before gating model promotion.
-3. **Adjudication Procedure:**
-   - Discrepancies exceeding 1 point on any 5-point scale are submitted to a third adjudicating senior historian.
+1. **Stratified Gold Subsample:**
+   - 50–100 evaluation turns stratified across OCR conditions and dialogue states are sampled and blind-reviewed under doctoral supervision.
+   - Dual-annotator scoring is conducted with an independent domain specialist historian where feasible.
+2. **Inter-Rater Agreement Calibration:**
+   - **Cohen's Kappa ($\kappa$):** Calculated across evidentiary grounding, historical nuance, and Socratic restraint rubrics (calibration target: $\kappa \ge 0.70$).
+3. **Judge Bias Analysis:**
+   - Systematic comparison of automated cross-family judge scores against human ratings to detect sycophancy, verbosity bias, or leniency drift.
 
 ---
 
-## 6. OpenTelemetry & OpenInference Trace-ID Linkage
+## 4. Privacy-by-Default OpenTelemetry & AIOps Specifications
 
-Every evaluation turn generates an immutable OpenTelemetry trace encompassing the entire request lifecycle:
+The harness implements vendor-neutral observability while strictly enforcing academic research data privacy:
 
 ```text
 Trace Root (trace_id: 128-bit hex)
-├── span: vector_db.retrieve (latency, top_k, similarity_scores)
-├── span: prompt.render (template_version, system_prompt_hash)
-├── span: llm.generate (model, token_counts, latency, opt_out_cascade)
-└── span: evaluation.score (ragas_faithfulness, deepeval_hallucination, icap_score)
+├── span: vector_db.retrieve [RETRIEVER] (latency_ms, top_k, similarity_scores)
+├── span: guardrail.eval [GUARDRAIL] (heuristic_check, icap_state, pass_fail)
+├── span: llm.generate [LLM] (tier_used, token_count, failover_occurred, latency_ms)
+└── span: evaluation.score [EVALUATOR] (ragas_faithfulness, deepeval_geval, trace_link)
 ```
 
-### Semantic Convention Requirements:
-- `openinference.span.kind`: `CHAIN`, `RETRIEVER`, `LLM`, or `EVALUATOR`.
-- `indu.session_id`: Deterministic run identifier linked to benchmark split.
-- `indu.corpus_id`: Identifier of archival collection evaluated.
-- `indu.eval.trace_link`: URI link connecting evaluation log records back to the distributed trace.
+### Operational Privacy Constraints:
+- **Zero Sensitive Payloads:** In operational telemetry spans exported to remote collectors (Langfuse Cloud Hobby or local Arize Phoenix OSS), raw user prompts, generated responses, and full document chunk contents are excluded by default (`record_payloads=False`).
+- **Decoupled Research Storage:** Non-personal public benchmark query items and chunk annotations are stored in local research manifests and referenced strictly by deterministic `trace_id` and `span_id`.
+- **License Compliance Notice:** Telemetry ingestion is fully compatible with OpenInference (Apache-2.0) and Arize Phoenix (Elastic License 2.0, ELv2).
 
 ---
 
-*This protocol remains frozen for all benchmark evaluations under INDU-core v0.1.0 release branch.*
+*This protocol remains in DRAFT status awaiting final pre-execution freeze prior to full empirical benchmark runs.*
