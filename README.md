@@ -53,19 +53,29 @@ INDU-core/
 ├── .github/
 │   └── workflows/
 │       ├── ci-validate.yml     # Automated metadata, CFF validation, and test suite
+│       ├── eval-strand1-ocr-rag.yml # Strand 1: Archival OCR & Grounding CI evaluation
+│       ├── eval-strand2-socratic.yml # Strand 2: Socratic Scaffolding & ICAP CI evaluation
+│       ├── eval-strand3-redteam-cascade.yml # Strand 3: Adversarial red-team & cascade drift
 │       └── keepalive.yml       # Scheduled keep-alive ping for serverless backends
+├── data/
+│   └── historical_socratic_scenarios.jsonl # 5-turn archival historical inquiry scenarios
 ├── docs/
 │   └── EVALUATION_PROTOCOL.md  # Standardized evaluation protocol specification
 ├── indu_eval/                  # Core evaluation harness package
 │   ├── __init__.py             # Package declaration (__version__ = "0.1.0")
 │   ├── cascade.py              # Rate-limit-aware multi-provider inference cascade
 │   ├── config.py               # Safe environment configuration and URL validation
+│   ├── datasets.py             # Deterministic samplers (ChroniclingAmerica, MultiOCR, MathDial)
+│   ├── evaluators.py           # 3-strand evaluators, RAGAS, Cohen's Kappa, OTel attribution
 │   ├── provenance.py           # Paginated chunk parser and archival data model
 │   └── telemetry.py            # Privacy-by-default OpenTelemetry / OpenInference helper
+├── promptfoo/
+│   └── promptfooconfig.yaml    # Declarative adversarial red-team matrix (threshold: 0.8)
 ├── tests/                      # Automated test suite
 │   ├── test_core_modules.py    # Unit tests for core harness modules
+│   ├── test_evaluators.py      # Unit tests for samplers, evaluators, and Cohen's Kappa
 │   └── test_smoke.py           # Smoke, metadata, and IP firewall verification
-├── .gitignore                  # Git ignore rules for Python, caches, and local stores
+├── .gitignore                  # Git ignore rules for Python, caches, and outputs
 ├── .zenodo.json                # Synchronized Zenodo release metadata
 ├── CITATION.cff                # FAIR4RS citation metadata (CFF 1.2.0)
 ├── codemeta.json               # CodeMeta 2.0 linked metadata
@@ -76,7 +86,37 @@ INDU-core/
 
 ---
 
-## 5. Citation Instructions
+## 5. Running the Benchmark Evaluation Suite
+
+The evaluation suite can be executed offline (with deterministic synthetic fallbacks and mock inference requiring zero API keys) or online against authorized provider endpoints.
+
+### Offline / Dry-Run Local Execution
+
+```bash
+# Run all evaluation strands offline (0 API calls, outputs saved to outputs/)
+python -m indu_eval.evaluators --strand all --dry-run true --output-dir outputs
+
+# Run specific strands:
+# Strand 1: Archival OCR & Grounding (paired raw vs. corrected OCR)
+python -m indu_eval.evaluators --strand 1 --dry-run true --sample-limit 20
+
+# Strand 2: Source-Bounded Socratic Scaffolding (K=5 turns, ICAP, Wineburg heuristics)
+python -m indu_eval.evaluators --strand 2 --dry-run true
+
+# Strand 3: Adversarial Cascade Failure Attribution & Epistemic Drift
+python -m indu_eval.evaluators --strand 3 --dry-run true
+```
+
+### GitHub Actions Workflows
+
+Each strand is operationalized as a modular GitHub Actions workflow (`workflow_dispatch`) with `dry_run: true` default:
+- `eval-strand1-ocr-rag.yml`: Samples 20+ paired items, computes RAGAS metrics and archival abstention.
+- `eval-strand2-socratic.yml`: Simulates 5-turn student dialogues, exports `human_calibration_sheet.csv` and Cohen's Kappa.
+- `eval-strand3-redteam-cascade.yml`: Validates Promptfoo assertions (threshold 0.8) and OTel epistemic drift.
+
+---
+
+## 6. Citation Instructions
 
 If you utilize the I.N.D.U. evaluation harness or methodology in your academic work, please cite it using the metadata provided in `CITATION.cff`:
 

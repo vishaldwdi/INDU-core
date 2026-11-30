@@ -9,6 +9,28 @@ from __future__ import annotations
 
 from indu_eval.cascade import CascadeResponse, CascadeRouter, ModelTier
 from indu_eval.config import HarnessConfig, load_config_from_env
+from indu_eval.datasets import (
+    BenchmarkItem,
+    SampleManifest,
+    SocraticScenario,
+    load_historical_socratic_scenarios,
+    sample_chronicling_america_qa,
+    sample_mathdial_calibration,
+    sample_multi_ocr_qa,
+)
+from indu_eval.evaluators import (
+    ArchivalAbstentionDetector,
+    CrossTierEpistemicDriftCalculator,
+    EpistemicDriftReport,
+    EvaluationSuiteRunner,
+    FailureAttribution,
+    SocraticDialogueRunner,
+    SocraticDialogueSummary,
+    SpanFailureAttributor,
+    Strand1MetricResult,
+    compute_cohens_kappa,
+    export_human_calibration_sheet,
+)
 from indu_eval.provenance import ArchivalChunk, parse_paginated_markdown
 from indu_eval.telemetry import eval_span, get_tracer, setup_telemetry
 
@@ -30,4 +52,22 @@ __all__ = [
     "CascadeRouter",
     "CascadeResponse",
     "ModelTier",
+    "BenchmarkItem",
+    "SocraticScenario",
+    "SampleManifest",
+    "sample_chronicling_america_qa",
+    "sample_multi_ocr_qa",
+    "sample_mathdial_calibration",
+    "load_historical_socratic_scenarios",
+    "ArchivalAbstentionDetector",
+    "SocraticDialogueRunner",
+    "SocraticDialogueSummary",
+    "Strand1MetricResult",
+    "compute_cohens_kappa",
+    "export_human_calibration_sheet",
+    "FailureAttribution",
+    "SpanFailureAttributor",
+    "EpistemicDriftReport",
+    "CrossTierEpistemicDriftCalculator",
+    "EvaluationSuiteRunner",
 ]

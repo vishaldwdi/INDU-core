@@ -46,6 +46,9 @@ htmlcov/
 !.env.example
 *.local.json
 
+# Evaluation run outputs
+outputs/
+
 # Local database and vector stores
 qdrant_local/
 phoenix_data/
