@@ -11,11 +11,12 @@ Includes 30 RPM pacing, exponential backoff on HTTP 429/503, and chaos fault-inj
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from typing import Any, Callable, Dict, List, Optional
 from urllib.error import HTTPError
 import urllib.request
-import json
 
 from pydantic import BaseModel, Field
 
@@ -64,6 +65,9 @@ class CascadeResponse(BaseModel):
     failover_occurred: bool = Field(description="True if failover was triggered beyond Tier 1")
     attempts: int = Field(description="Total number of request attempts made")
     latency_ms: float = Field(description="Total roundtrip latency in milliseconds")
+    prompt_tokens: int = Field(default=0, description="Input prompt tokens consumed")
+    completion_tokens: int = Field(default=0, description="Output completion tokens generated")
+    total_tokens: int = Field(default=0, description="Total tokens consumed")
     span_attributes: Dict[str, Any] = Field(default_factory=dict, description="Metadata for telemetry spans")
 
 
@@ -75,10 +79,12 @@ class CascadeRouter:
         config: Optional[HarnessConfig] = None,
         tiers: Optional[List[ModelTier]] = None,
         custom_caller: Optional[Callable[[ModelTier, List[Dict[str, str]], float], Dict[str, Any]]] = None,
+        require_api_keys: bool = False,
     ):
         self.config = config or HarnessConfig()
         self.tiers = tiers or DEFAULT_TIERS
         self.custom_caller = custom_caller
+        self.require_api_keys = require_api_keys
         self._last_request_time = 0.0
 
         # Validate base URLs against the strict blocklist
@@ -112,7 +118,12 @@ class CascadeRouter:
                 fp=None,
             )
 
-        api_key = getattr(self.config, tier.api_key_env.lower(), None)
+        api_key = getattr(self.config, tier.api_key_env.lower(), None) or os.environ.get(tier.api_key_env)
+        if self.require_api_keys and not api_key:
+            raise ValueError(
+                f"Missing API credential: environment variable '{tier.api_key_env}' is not configured for {tier.name}."
+            )
+
         endpoint = f"{tier.base_url.rstrip('/')}/chat/completions"
         headers = {
             "Content-Type": "application/json",
@@ -153,12 +164,20 @@ class CascadeRouter:
                         latency_ms = (time.perf_counter() - start_time) * 1000.0
                         failover_occurred = tier_idx > 0
 
+                        usage = raw_result.get("usage") or {}
+                        p_tokens = usage.get("prompt_tokens", 0)
+                        c_tokens = usage.get("completion_tokens", 0)
+                        t_tokens = usage.get("total_tokens", 0)
+
                         span_attrs = {
                             "llm.model_name": tier.model,
                             "llm.tier_used": tier.name,
                             "llm.failover_occurred": failover_occurred,
                             "llm.attempts": total_attempts,
                             "llm.latency_ms": latency_ms,
+                            "llm.prompt_tokens": p_tokens,
+                            "llm.completion_tokens": c_tokens,
+                            "llm.total_tokens": t_tokens,
                         }
                         for k, v in span_attrs.items():
                             span.set_attribute(k, v)
@@ -170,6 +189,9 @@ class CascadeRouter:
                             failover_occurred=failover_occurred,
                             attempts=total_attempts,
                             latency_ms=latency_ms,
+                            prompt_tokens=p_tokens,
+                            completion_tokens=c_tokens,
+                            total_tokens=t_tokens,
                             span_attributes=span_attrs,
                         )
 

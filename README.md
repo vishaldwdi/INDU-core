@@ -58,11 +58,13 @@ INDU-core/
 │       ├── eval-strand3-redteam-cascade.yml # Strand 3: Adversarial red-team & cascade drift
 │       └── keepalive.yml       # Scheduled keep-alive ping for serverless backends
 ├── data/
-│   └── historical_socratic_scenarios.jsonl # 5-turn archival historical inquiry scenarios
+│   ├── historical_socratic_scenarios.jsonl # Starter 5-turn archival historical inquiry scenarios
+│   └── historical_socratic_scenarios_100.jsonl # Complete n=100 archival inquiry benchmark scenarios
 ├── docs/
 │   └── EVALUATION_PROTOCOL.md  # Standardized evaluation protocol specification
 ├── indu_eval/                  # Core evaluation harness package
 │   ├── __init__.py             # Package declaration (__version__ = "0.1.0")
+│   ├── build_historical_socratic_scenarios.py # Deterministic n=100 Socratic scenario builder
 │   ├── cascade.py              # Rate-limit-aware multi-provider inference cascade
 │   ├── config.py               # Safe environment configuration and URL validation
 │   ├── datasets.py             # Deterministic samplers (ChroniclingAmerica, MultiOCR, MathDial)

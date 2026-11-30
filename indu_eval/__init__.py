@@ -20,10 +20,12 @@ from indu_eval.datasets import (
 )
 from indu_eval.evaluators import (
     ArchivalAbstentionDetector,
+    CrossFamilyJudge,
     CrossTierEpistemicDriftCalculator,
     EpistemicDriftReport,
     EvaluationSuiteRunner,
     FailureAttribution,
+    JUDGE_TIER,
     SocraticDialogueRunner,
     SocraticDialogueSummary,
     SpanFailureAttributor,
@@ -70,4 +72,6 @@ __all__ = [
     "EpistemicDriftReport",
     "CrossTierEpistemicDriftCalculator",
     "EvaluationSuiteRunner",
+    "CrossFamilyJudge",
+    "JUDGE_TIER",
 ]

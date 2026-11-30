@@ -312,3 +312,91 @@ def test_evaluation_suite_runner_dry_run(tmp_path: Path):
     s3 = runner.run_strand3()
     assert s3.delta_faithfulness == -0.04
     assert (tmp_path / "strand3_epistemic_drift_report.json").exists()
+
+
+# ==============================================================================
+# 7. Live Mode Validation & Error Handling Tests
+# ==============================================================================
+
+
+def test_live_mode_fails_when_api_key_missing(monkeypatch, tmp_path: Path):
+    """Verify live mode raises loud configuration error when API key is missing."""
+    monkeypatch.delenv("NVIDIA_NIM_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="Live execution configuration error: NVIDIA_NIM_API_KEY"):
+        EvaluationSuiteRunner(output_dir=tmp_path, dry_run=False)
+
+
+def test_live_dataset_loading_fails_loudly_when_hf_unavailable(monkeypatch):
+    """Verify live mode raises RuntimeError if real Hugging Face download fails."""
+    with pytest.raises(RuntimeError, match="Live mode error: Failed to load real Hugging Face dataset"):
+        sample_chronicling_america_qa(n=10, dry_run=False, use_huggingface=True)
+
+    with pytest.raises(RuntimeError, match="Live mode error: Failed to load real Hugging Face dataset"):
+        sample_multi_ocr_qa(n=10, dry_run=False, use_huggingface=True)
+
+    with pytest.raises(RuntimeError, match="Live mode error: Failed to load real Hugging Face dataset"):
+        sample_mathdial_calibration(n=10, dry_run=False, use_huggingface=True)
+
+
+def test_100_socratic_scenarios_file_and_loading():
+    """Verify data/historical_socratic_scenarios_100.jsonl has exactly 100 scenarios and loads properly."""
+    repo_root = Path(__file__).resolve().parent.parent
+    path_100 = repo_root / "data" / "historical_socratic_scenarios_100.jsonl"
+    assert path_100.exists(), "100-scenario dataset file must exist"
+
+    scenarios = load_historical_socratic_scenarios(path=path_100, dry_run=False)
+    assert len(scenarios) == 100
+    assert scenarios[0].scenario_id == "SOC-HIST-001"
+    assert scenarios[99].scenario_id == "SOC-HIST-100"
+    for sc in scenarios:
+        assert len(sc.learner_turns) == 5
+        assert len(sc.ideal_socratic_path) >= 3
+
+
+def test_human_calibration_sheet_stratified_subsample(tmp_path: Path):
+    """Verify export_human_calibration_sheet extracts exactly 60 stratified rows when turns > 60."""
+    from indu_eval.evaluators import SocraticDialogueSummary, SocraticTurnResult
+
+    # Generate 20 summaries with 5 turns each = 100 turns
+    mock_summaries = []
+    for i in range(20):
+        turns = [
+            SocraticTurnResult(
+                turn_number=k,
+                learner_utterance=f"Turn {k} question",
+                tutor_utterance=f"Turn {k} response",
+                tutor_revealed_answer=False,
+                icap_state="Interactive" if k % 2 == 0 else "Constructive",
+                wineburg_sourcing_score=0.8,
+                wineburg_context_score=0.8,
+                wineburg_corrob_score=0.8,
+                model="test-model",
+            )
+            for k in range(1, 6)
+        ]
+        mock_summaries.append(
+            SocraticDialogueSummary(
+                scenario_id=f"SOC-TEST-{i+1:03d}",
+                prompt_condition="socratic_icap",
+                turns=turns,
+                success_at_5=True,
+                telling_at_5=False,
+                mean_icap_score=0.85,
+                mean_wineburg_score=0.8,
+                model="test-model",
+            )
+        )
+
+    out_csv = tmp_path / "test_calibration.csv"
+    export_human_calibration_sheet(mock_summaries, output_path=out_csv, subsample_n=60, seed=42)
+
+    with open(out_csv, "r", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+
+    assert len(rows) == 60
+    assert "learner_utterance" in rows[0]
+    assert "tutor_utterance" in rows[0]
+    assert "predicted_telling" in rows[0]
+    assert "predicted_icap_state" in rows[0]
+    assert "model" in rows[0]

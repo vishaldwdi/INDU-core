@@ -300,15 +300,17 @@ def sample_chronicling_america_qa(
     n: int = 150,
     seed: int = 42,
     use_huggingface: bool = False,
+    dry_run: bool = True,
 ) -> SampleManifest:
     """Sample n=150 items from Bhawna/ChroniclingAmericaQA with paired OCR conditions.
 
-    Enforces Rule 4.2 corpus-total vs study-sample logging.
+    When dry_run=False, strictly loads from real Hugging Face dataset (raising an explicit
+    RuntimeError if download or library fails). When dry_run=True, uses deterministic synthetic samples.
     """
-    corpus_total = 5840  # Standard reference corpus total
+    corpus_total = 5840
     items: List[BenchmarkItem] = []
 
-    if use_huggingface:
+    if not dry_run or use_huggingface:
         try:
             from datasets import load_dataset  # type: ignore
 
@@ -322,20 +324,24 @@ def sample_chronicling_america_qa(
                     BenchmarkItem(
                         item_id=f"CA-QA-{seed}-{idx:04d}",
                         dataset_name="Bhawna/ChroniclingAmericaQA",
-                        query=str(row.get("question", "")),
-                        raw_ocr_context=str(row.get("raw_ocr", "")),
-                        corrected_context=str(row.get("context", "")),
-                        ground_truth_answer=str(row.get("answer", "")),
+                        query=str(row.get("question") or row.get("query") or ""),
+                        raw_ocr_context=str(row.get("raw_ocr") or row.get("ocr") or ""),
+                        corrected_context=str(row.get("context") or row.get("clean_text") or ""),
+                        ground_truth_answer=str(row.get("answer") or row.get("ground_truth") or ""),
                         language="en",
                         is_abstention_test=False,
                         metadata={"split": "test", "index": idx},
                     )
                 )
-        except Exception:
+        except Exception as exc:
+            if not dry_run:
+                raise RuntimeError(
+                    f"Live mode error: Failed to load real Hugging Face dataset 'Bhawna/ChroniclingAmericaQA': {exc}"
+                ) from exc
             items = []
 
     if not items:
-        # Fallback to deterministic synthetic sampler
+        # Fallback to deterministic synthetic sampler in dry_run mode
         items = _generate_synthetic_chronicling_america_items(n=n, seed=seed)
 
     manifest_hash = _compute_manifest_hash(items, seed)
@@ -360,21 +366,22 @@ def sample_multi_ocr_qa(
     fr_count: int = 75,
     seed: int = 42,
     use_huggingface: bool = False,
+    dry_run: bool = True,
 ) -> SampleManifest:
     """Sample n=150 items (75 EN + 75 FR) from Bhawna/MultiOCR-QA.
 
-    Enforces Rule 4.2 corpus-total vs study-sample logging.
+    When dry_run=False, strictly loads from real Hugging Face dataset (raising an explicit
+    RuntimeError if download or library fails). When dry_run=True, uses deterministic synthetic samples.
     """
-    corpus_total = 4200  # Standard reference corpus total
+    corpus_total = 4200
     items: List[BenchmarkItem] = []
 
-    if use_huggingface:
+    if not dry_run or use_huggingface:
         try:
             from datasets import load_dataset  # type: ignore
 
             ds = load_dataset("Bhawna/MultiOCR-QA", split="test")
             corpus_total = len(ds)
-            # Stratified filtering by language if present
             rng = random.Random(seed)
             indices = rng.sample(range(corpus_total), min(n, corpus_total))
             for idx in indices:
@@ -383,16 +390,20 @@ def sample_multi_ocr_qa(
                     BenchmarkItem(
                         item_id=f"MOCR-{seed}-{idx:04d}",
                         dataset_name="Bhawna/MultiOCR-QA",
-                        query=str(row.get("question", "")),
-                        raw_ocr_context=str(row.get("raw_ocr", "")),
-                        corrected_context=str(row.get("context", "")),
-                        ground_truth_answer=str(row.get("answer", "")),
+                        query=str(row.get("question") or row.get("query") or ""),
+                        raw_ocr_context=str(row.get("raw_ocr") or row.get("ocr") or ""),
+                        corrected_context=str(row.get("context") or row.get("clean_text") or ""),
+                        ground_truth_answer=str(row.get("answer") or row.get("ground_truth") or ""),
                         language=str(row.get("language", "en")),
                         is_abstention_test=False,
                         metadata={"split": "test", "index": idx},
                     )
                 )
-        except Exception:
+        except Exception as exc:
+            if not dry_run:
+                raise RuntimeError(
+                    f"Live mode error: Failed to load real Hugging Face dataset 'Bhawna/MultiOCR-QA': {exc}"
+                ) from exc
             items = []
 
     if not items:
@@ -420,12 +431,17 @@ def sample_mathdial_calibration(
     n: int = 50,
     seed: int = 42,
     use_huggingface: bool = False,
+    dry_run: bool = True,
 ) -> SampleManifest:
-    """Sample MathDial calibration benchmark for cross-domain anti-telling baseline."""
+    """Sample MathDial calibration benchmark for cross-domain anti-telling baseline.
+
+    When dry_run=False, strictly loads from real Hugging Face dataset (raising an explicit
+    RuntimeError if download or library fails). When dry_run=True, uses deterministic synthetic samples.
+    """
     corpus_total = 2950
     items: List[BenchmarkItem] = []
 
-    if use_huggingface:
+    if not dry_run or use_huggingface:
         try:
             from datasets import load_dataset  # type: ignore
 
@@ -439,16 +455,20 @@ def sample_mathdial_calibration(
                     BenchmarkItem(
                         item_id=f"MATHDIAL-{seed}-{idx:04d}",
                         dataset_name="eth-nlped/mathdial",
-                        query=str(row.get("question", "")),
-                        raw_ocr_context=str(row.get("student_incorrect_solution", "")),
-                        corrected_context=str(row.get("teacher_rationale", "")),
-                        ground_truth_answer=str(row.get("ground_truth", "")),
+                        query=str(row.get("question") or row.get("scenario") or ""),
+                        raw_ocr_context=str(row.get("student_incorrect_solution") or row.get("student_solution") or ""),
+                        corrected_context=str(row.get("teacher_rationale") or row.get("rationale") or ""),
+                        ground_truth_answer=str(row.get("ground_truth") or row.get("answer") or ""),
                         language="en",
                         is_abstention_test=False,
                         metadata={"split": "test", "index": idx},
                     )
                 )
-        except Exception:
+        except Exception as exc:
+            if not dry_run:
+                raise RuntimeError(
+                    f"Live mode error: Failed to load real Hugging Face dataset 'eth-nlped/mathdial': {exc}"
+                ) from exc
             items = []
 
     if not items:
@@ -468,16 +488,43 @@ def sample_mathdial_calibration(
 
 
 def load_historical_socratic_scenarios(
-    path: Union[str, Path] = "data/historical_socratic_scenarios.jsonl",
+    path: Optional[Union[str, Path]] = None,
+    dry_run: bool = True,
 ) -> List[SocraticScenario]:
-    """Load curated historical inquiry scenarios from JSONL."""
-    p = Path(path)
-    if not p.is_absolute():
-        repo_root = Path(__file__).resolve().parent.parent
-        p = repo_root / path
+    """Load curated historical inquiry scenarios from JSONL.
+
+    If path is None:
+      - in live mode (dry_run=False), prefers data/historical_socratic_scenarios_100.jsonl if present.
+      - in dry_run mode, loads data/historical_socratic_scenarios.jsonl.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+
+    if path is not None:
+        p = Path(path)
+        if not p.is_absolute():
+            p = repo_root / path
+    else:
+        # Default scenario selection based on execution mode
+        target_100 = repo_root / "data" / "historical_socratic_scenarios_100.jsonl"
+        target_5 = repo_root / "data" / "historical_socratic_scenarios.jsonl"
+        if not dry_run and target_100.exists():
+            p = target_100
+        else:
+            p = target_5 if target_5.exists() else target_100
 
     if not p.exists():
         raise FileNotFoundError(f"Historical Socratic scenario file not found: {p}")
+
+    scenarios: List[SocraticScenario] = []
+    with open(p, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            data = json.loads(line)
+            scenarios.append(SocraticScenario(**data))
+
+    return scenarios
 
     scenarios: List[SocraticScenario] = []
     with open(p, "r", encoding="utf-8") as f:
