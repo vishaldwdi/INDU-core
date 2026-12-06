@@ -55,7 +55,7 @@ def build_judge_tier_from_config(config: Optional[HarnessConfig] = None) -> Mode
         model=cfg.judge_model,
         base_url=cfg.judge_base_url,
         api_key_env="NVIDIA_NIM_API_KEY",
-        timeout_seconds=60.0,
+        timeout_seconds=120.0,
     )
 
 

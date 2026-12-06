@@ -33,7 +33,7 @@ class ModelTier(BaseModel):
     model: str
     base_url: str
     api_key_env: str
-    timeout_seconds: float = 45.0
+    timeout_seconds: float = 120.0
 
 
 def build_tiers_from_config(config: Optional[HarnessConfig] = None) -> List[ModelTier]:
@@ -150,6 +150,7 @@ class CascadeRouter:
             "model": tier.model,
             "messages": messages,
             "temperature": temperature,
+            "max_tokens": 1024,
         }
 
         req = urllib.request.Request(endpoint, data=json.dumps(body).encode("utf-8"), headers=headers)
@@ -177,7 +178,8 @@ class CascadeRouter:
                         caller = self.custom_caller or self._default_http_call
                         raw_result = caller(tier, messages, temperature)
 
-                        content = raw_result["choices"][0]["message"]["content"]
+                        msg_obj = raw_result["choices"][0]["message"]
+                        content = msg_obj.get("content") or msg_obj.get("reasoning_content") or ""
                         latency_ms = (time.perf_counter() - start_time) * 1000.0
                         failover_occurred = tier_idx > 0
 
