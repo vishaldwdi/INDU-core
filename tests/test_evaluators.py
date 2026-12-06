@@ -440,6 +440,12 @@ def test_env_driven_models_and_endpoints(monkeypatch):
 
 def test_nim_model_discovery_sanitization():
     """Verify check_nim_models selects distinct families and emits zero credentials."""
+    import sys
+
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+
     from scripts.check_nim_models import build_sanitized_inventory
 
     mock_models = [
