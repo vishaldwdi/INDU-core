@@ -18,9 +18,8 @@ import os
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.error import HTTPError
 import urllib.request
-
-import httpx
 
 from indu_eval.config import HarnessConfig
 
@@ -207,20 +206,24 @@ def probe_chat_model(
     """Probe a single NIM chat model endpoint with a 120s-safe minimal completion."""
     url = base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {
-        "model": model_id,
-        "messages": [{"role": "user", "content": "Reply with one word: OK"}],
-        "temperature": 0.0,
-        "max_tokens": 32,
-    }
+    payload = json.dumps(
+        {
+            "model": model_id,
+            "messages": [{"role": "user", "content": "Reply with one word: OK"}],
+            "temperature": 0.0,
+            "max_tokens": 32,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
     t0 = time.perf_counter()
     try:
-        with httpx.Client(timeout=timeout) as client:
-            resp = client.post(url, headers=headers, json=payload)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read()
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        if resp.status_code == 200:
-            return True, latency_ms, "ok"
-        return False, latency_ms, f"http_{resp.status_code}"
+        return True, latency_ms, "ok"
+    except HTTPError as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return False, latency_ms, f"http_{exc.code}"
     except Exception as exc:
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return False, latency_ms, f"{type(exc).__name__}"
