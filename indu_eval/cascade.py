@@ -8,13 +8,16 @@ are resolved strictly from `HarnessConfig` / environment variables:
   - Tier 2: Secondary generator routed strictly via NVIDIA NIM
   - Tier 3: Cross-family failover (NVIDIA NIM or Mistral AI opt-out endpoint)
 
-Includes RPM pacing, exponential backoff on HTTP 429/503, and chaos fault-injection.
+Includes a thread-safe 30 RPM TokenBucketPacer for bounded concurrency,
+exponential backoff on HTTP 429/503, QuotaExhaustedError on HTTP 402/sustained
+quota depletion, and chaos fault-injection.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 from urllib.error import HTTPError
@@ -24,6 +27,31 @@ from pydantic import BaseModel, Field
 
 from indu_eval.config import HarnessConfig, load_config_from_env
 from indu_eval.telemetry import eval_span
+
+
+class QuotaExhaustedError(RuntimeError):
+    """Raised on HTTP 402 credit depletion or sustained rate-limit exhaustion."""
+
+
+class TokenBucketPacer:
+    """Thread-safe RPM slot/token-bucket pacer keeping concurrent calls safely <= RPM."""
+
+    def __init__(self, rpm: int = 30):
+        self.rpm = max(int(rpm), 1)
+        self.interval = 60.0 / float(self.rpm)
+        self._lock = threading.Lock()
+        self._next_slot = 0.0
+
+    def acquire(self) -> float:
+        """Reserve the next evenly-spaced execution slot and sleep outside the lock if needed."""
+        with self._lock:
+            now = time.monotonic()
+            scheduled = max(now, self._next_slot)
+            self._next_slot = scheduled + self.interval
+            wait_seconds = scheduled - now
+        if wait_seconds > 0.0:
+            time.sleep(wait_seconds)
+        return wait_seconds
 
 
 class ModelTier(BaseModel):
@@ -80,7 +108,7 @@ class CascadeResponse(BaseModel):
 
 
 class CascadeRouter:
-    """Orchestrates multi-provider failover routing with rate limiting and exponential backoff."""
+    """Orchestrates multi-provider failover routing with thread-safe pacing and exponential backoff."""
 
     def __init__(
         self,
@@ -88,26 +116,21 @@ class CascadeRouter:
         tiers: Optional[List[ModelTier]] = None,
         custom_caller: Optional[Callable[[ModelTier, List[Dict[str, str]], float], Dict[str, Any]]] = None,
         require_api_keys: bool = False,
+        pacer: Optional[TokenBucketPacer] = None,
     ):
         self.config = config or load_config_from_env()
         self.tiers = tiers if tiers is not None else build_tiers_from_config(self.config)
         self.custom_caller = custom_caller
         self.require_api_keys = require_api_keys
-        self._last_request_time = 0.0
+        self.pacer = pacer or TokenBucketPacer(rpm=self.config.rate_limit_rpm)
 
         # Validate base URLs against the strict blocklist
         for tier in self.tiers:
             self.config.validate_url_blocklist(tier.base_url)
 
     def _apply_pacing(self) -> None:
-        """Enforce request pacing corresponding to rate_limit_rpm."""
-        min_interval = 60.0 / max(self.config.rate_limit_rpm, 1)
-        now = time.time()
-        elapsed = now - self._last_request_time
-        if elapsed < min_interval:
-            sleep_time = min_interval - elapsed
-            time.sleep(sleep_time)
-        self._last_request_time = time.time()
+        """Enforce thread-safe request pacing corresponding to rate_limit_rpm."""
+        self.pacer.acquire()
 
     def _resolve_api_key(self, tier: ModelTier) -> Optional[str]:
         """Resolve API key safely from config or environment without ever logging it."""
@@ -122,6 +145,7 @@ class CascadeRouter:
         tier: ModelTier,
         messages: List[Dict[str, str]],
         temperature: float = 0.2,
+        max_tokens: int = 1024,
     ) -> Dict[str, Any]:
         """Execute standard OpenAI-compatible chat completion POST request."""
         # Check chaos testing fault injection
@@ -150,7 +174,7 @@ class CascadeRouter:
             "model": tier.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": 1024,
+            "max_tokens": max_tokens,
         }
 
         req = urllib.request.Request(endpoint, data=json.dumps(body).encode("utf-8"), headers=headers)
@@ -162,11 +186,13 @@ class CascadeRouter:
         messages: List[Dict[str, str]],
         temperature: float = 0.2,
         max_retries_per_tier: int = 2,
+        max_tokens: int = 1024,
     ) -> CascadeResponse:
         """Execute chat completion with automatic failover across tiers."""
         start_time = time.perf_counter()
         total_attempts = 0
         last_error: Optional[Exception] = None
+        saw_quota_error = False
 
         with eval_span("llm_cascade_routing", span_kind="LLM") as span:
             for tier_idx, tier in enumerate(self.tiers):
@@ -175,8 +201,12 @@ class CascadeRouter:
                     self._apply_pacing()
 
                     try:
-                        caller = self.custom_caller or self._default_http_call
-                        raw_result = caller(tier, messages, temperature)
+                        if self.custom_caller is not None:
+                            raw_result = self.custom_caller(tier, messages, temperature)
+                        else:
+                            raw_result = self._default_http_call(
+                                tier, messages, temperature, max_tokens=max_tokens
+                            )
 
                         msg_obj = raw_result["choices"][0]["message"]
                         content = msg_obj.get("content") or msg_obj.get("reasoning_content") or ""
@@ -216,11 +246,19 @@ class CascadeRouter:
 
                     except Exception as exc:
                         last_error = exc
+                        is_http_402 = (
+                            isinstance(exc, HTTPError) and exc.code == 402
+                        ) or "402" in str(exc) or "payment required" in str(exc).lower()
                         is_rate_limit = (
                             isinstance(exc, HTTPError) and exc.code in (429, 503)
                         ) or "429" in str(exc) or "503" in str(exc)
 
+                        if is_http_402:
+                            saw_quota_error = True
+                            break  # Advance to next tier immediately; if all 402, raise QuotaExhaustedError
+
                         if is_rate_limit:
+                            saw_quota_error = True
                             backoff = min(0.5 * (2**retry), 8.0)
                             time.sleep(backoff)
                             continue
@@ -228,7 +266,8 @@ class CascadeRouter:
                             # Non-retriable error for this tier, advance immediately to next tier
                             break
 
-            latency_ms = (time.perf_counter() - start_time) * 1000.0
             error_msg = f"All cascade tiers exhausted after {total_attempts} attempts. Last error: {last_error}"
             span.set_attribute("llm.failure_reason", error_msg)
+            if saw_quota_error:
+                raise QuotaExhaustedError(error_msg) from last_error
             raise RuntimeError(error_msg) from last_error

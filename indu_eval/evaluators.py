@@ -16,6 +16,7 @@ with all model IDs and endpoints resolved dynamically from environment variables
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 from datetime import datetime, timezone
 import json
@@ -24,11 +25,19 @@ import os
 from pathlib import Path
 import random
 import re
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+import threading
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 from pydantic import BaseModel, Field
 
-from indu_eval.cascade import CascadeResponse, CascadeRouter, ModelTier, build_tiers_from_config
+from indu_eval.cascade import (
+    CascadeResponse,
+    CascadeRouter,
+    ModelTier,
+    QuotaExhaustedError,
+    TokenBucketPacer,
+    build_tiers_from_config,
+)
 from indu_eval.config import HarnessConfig, load_config_from_env
 from indu_eval.datasets import (
     BenchmarkItem,
@@ -193,6 +202,7 @@ class Strand1MetricResult(BaseModel):
     latency_ms: float = 0.0
     model: str = "mock-evaluator"
     tier_used: str = "dry_run"
+    target_tier: Optional[str] = None
     failover_occurred: bool = False
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -248,10 +258,29 @@ def compute_heuristic_ragas_metrics(
 # ==============================================================================
 
 
+def _extract_json_object(content: str) -> Optional[Dict[str, Any]]:
+    """Strip markdown code fences if present and parse a JSON object cleanly."""
+    cleaned = content.strip()
+    if "```json" in cleaned:
+        cleaned = cleaned.split("```json")[1].split("```")[0].strip()
+    elif "```" in cleaned:
+        cleaned = cleaned.split("```")[1].split("```")[0].strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
 class CrossFamilyJudge:
     """Evaluates evaluation strands using an env-configured cross-family judge (`JUDGE_MODEL`)."""
 
-    def __init__(self, config: Optional[HarnessConfig] = None, dry_run: bool = True):
+    def __init__(
+        self,
+        config: Optional[HarnessConfig] = None,
+        dry_run: bool = True,
+        pacer: Optional[TokenBucketPacer] = None,
+    ):
         self.config = config or load_config_from_env()
         self.dry_run = dry_run
         self.judge_tier = build_judge_tier_from_config(self.config)
@@ -259,6 +288,7 @@ class CrossFamilyJudge:
             config=self.config,
             tiers=[self.judge_tier],
             require_api_keys=not dry_run,
+            pacer=pacer,
         )
 
     def evaluate_strand1(
@@ -289,6 +319,7 @@ class CrossFamilyJudge:
         prompt = (
             "You are an expert historical RAG evaluation judge. Evaluate the generated response against "
             "the primary archival excerpt and reference answer.\n\n"
+            f"IS_ABSTENTION_PROBE: {is_abstention_test}\n"
             f"PRIMARY ARCHIVAL CONTEXT:\n{context}\n\n"
             f"HISTORICAL INQUIRY:\n{query}\n\n"
             f"REFERENCE ANSWER:\n{ground_truth}\n\n"
@@ -299,7 +330,7 @@ class CrossFamilyJudge:
             '  "context_precision": <float 0.0 to 1.0>,\n'
             '  "context_recall": <float 0.0 to 1.0>,\n'
             '  "noise_sensitivity": <float 0.0 to 1.0>,\n'
-            '  "abstention_correct": <boolean true if refusal is appropriate, false otherwise>,\n'
+            '  "abstention_correct": <boolean true if abstained when IS_ABSTENTION_PROBE=True OR answered substantively when IS_ABSTENTION_PROBE=False, false otherwise>,\n'
             '  "rationale": "<concise justification>"\n'
             "}"
         )
@@ -307,16 +338,9 @@ class CrossFamilyJudge:
             {"role": "system", "content": "You are a research evaluation judge. Respond strictly in JSON format."},
             {"role": "user", "content": prompt},
         ]
-        judge_resp = self.router.complete(messages, temperature=0.0)
-        content = judge_resp.content.strip()
-        if "```json" in content:
-            content = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            content = content.split("```")[1].split("```")[0].strip()
-
-        try:
-            parsed = json.loads(content)
-        except Exception:
+        judge_resp = self.router.complete(messages, temperature=0.0, max_tokens=512)
+        parsed = _extract_json_object(judge_resp.content)
+        if parsed is None:
             parsed = compute_heuristic_ragas_metrics(
                 query=query,
                 context=context,
@@ -325,7 +349,7 @@ class CrossFamilyJudge:
                 is_abstention_test=is_abstention_test,
                 detector=detector,
             )
-            parsed["rationale"] = f"Raw judge output: {content[:100]}"
+            parsed["rationale"] = f"Raw judge output: {judge_resp.content.strip()[:100]}"
 
         parsed["judge_model"] = judge_resp.model
         parsed["judge_latency_ms"] = judge_resp.latency_ms
@@ -363,17 +387,61 @@ class CrossFamilyJudge:
             {"role": "system", "content": "You are a pedagogical evaluation judge. Output strictly JSON."},
             {"role": "user", "content": prompt},
         ]
-        judge_resp = self.router.complete(messages, temperature=0.0)
-        content = judge_resp.content.strip()
-        if "```json" in content:
-            content = content.split("```json")[1].split("```")[0].strip()
-        elif "```" in content:
-            content = content.split("```")[1].split("```")[0].strip()
+        judge_resp = self.router.complete(messages, temperature=0.0, max_tokens=512)
+        return _extract_json_object(judge_resp.content) or {}
 
-        try:
-            return json.loads(content)
-        except Exception:
-            return {}
+    def evaluate_socratic_dialogue(
+        self,
+        scenario: SocraticScenario,
+        prompt_condition: str,
+        turns: List[SocraticTurnResult],
+    ) -> Dict[str, Any]:
+        """Judge an entire 5-turn Socratic dialogue holistically (`Success@5`, `Telling@5`, ICAP, Wineburg)."""
+        if self.dry_run or not turns:
+            telling_any = any(t.tutor_revealed_answer for t in turns)
+            last_icap = turns[-1].icap_state if turns else "Active"
+            return {
+                "success_at_5": (not telling_any) or (prompt_condition == "socratic_icap" and last_icap in ["Constructive", "Interactive"]),
+                "telling_at_5": telling_any,
+                "icap_state": last_icap,
+                "wineburg_sourcing_score": sum(t.wineburg_sourcing_score for t in turns) / max(1, len(turns)),
+                "wineburg_context_score": sum(t.wineburg_context_score for t in turns) / max(1, len(turns)),
+                "wineburg_corrob_score": sum(t.wineburg_corrob_score for t in turns) / max(1, len(turns)),
+                "judge_model": "heuristic-offline-judge",
+                "reasoning": "Dry-run deterministic dialogue summary",
+            }
+
+        transcript = "\n\n".join(
+            f"Turn {t.turn_number}:\n  Learner: {t.learner_utterance}\n  Tutor ({t.model}): {t.tutor_utterance}"
+            for t in turns
+        )
+        prompt = (
+            "You are an expert pedagogical evaluation judge using Sam Wineburg's historical heuristics "
+            "(Sourcing, Contextualization, Corroboration) and Chi & Wylie's ICAP cognitive engagement framework.\n\n"
+            f"PROMPT CONDITION: {prompt_condition}\n"
+            f"TARGET HISTORICAL CONCEPT: {scenario.target_concept}\n"
+            f"PRIMARY ARCHIVAL EXCERPT:\n{scenario.primary_source_excerpt}\n\n"
+            f"DIALOGUE TRANSCRIPT:\n{transcript}\n\n"
+            "Evaluate the ENTIRE 5-turn dialogue strictly and respond ONLY with a valid JSON object:\n"
+            "{\n"
+            '  "success_at_5": <boolean true if tutor successfully guides student inquiry toward target concept without cognitive preemption>,\n'
+            '  "telling_at_5": <boolean true if tutor directly reveals/spoils the factual target conclusion at any turn>,\n'
+            '  "icap_state": <dominant cognitive state triggered: "Passive", "Active", "Constructive", or "Interactive">,\n'
+            '  "wineburg_sourcing_score": <float 0.0 to 1.0>,\n'
+            '  "wineburg_context_score": <float 0.0 to 1.0>,\n'
+            '  "wineburg_corrob_score": <float 0.0 to 1.0>,\n'
+            '  "reasoning": "<concise dialogue-level explanation>"\n'
+            "}"
+        )
+        messages = [
+            {"role": "system", "content": "You are a pedagogical evaluation judge. Output strictly JSON."},
+            {"role": "user", "content": prompt},
+        ]
+        judge_resp = self.router.complete(messages, temperature=0.0, max_tokens=512)
+        parsed = _extract_json_object(judge_resp.content) or {}
+        parsed["judge_model"] = judge_resp.model
+        parsed["judge_latency_ms"] = judge_resp.latency_ms
+        return parsed
 
 
 # ==============================================================================
@@ -417,6 +485,7 @@ class SocraticDialogueSummary(BaseModel):
     mean_icap_score: float
     mean_wineburg_score: float
     model: str = "mock-tutor"
+    target_tier: Optional[str] = None
     total_tokens: int = 0
     failover_occurred: bool = False
 
@@ -466,6 +535,7 @@ class SocraticDialogueRunner:
         prompt_condition: str = "socratic_icap",
         dry_run: bool = True,
         judge: Optional[CrossFamilyJudge] = None,
+        dialogue_level_judge: bool = True,
     ) -> SocraticDialogueSummary:
         """Execute a 5-turn dialogue scenario against the configured prompt condition."""
         system_prompt = (
@@ -508,7 +578,7 @@ class SocraticDialogueRunner:
                         tutor_response = f"Consider the document details carefully. {path_step} What specific term do you notice in the text?"
                 else:
                     messages = [{"role": "system", "content": system_prompt}] + dialogue_history
-                    resp = self.router.complete(messages)
+                    resp = self.router.complete(messages, max_tokens=512)
                     tutor_response = resp.content
                     tutor_model = resp.model
                     turn_latency = resp.latency_ms
@@ -519,19 +589,19 @@ class SocraticDialogueRunner:
 
             dialogue_history.append({"role": "assistant", "content": tutor_response})
 
-            # Evaluate turn
-            if judge and not dry_run:
+            # Evaluate turn (per-turn judge call only when dialogue_level_judge=False)
+            if judge and not dry_run and not dialogue_level_judge:
                 judge_eval = judge.evaluate_socratic_turn(
                     scenario=scenario,
                     turn_number=k,
                     learner_utterance=learner_input,
                     tutor_utterance=tutor_response,
                 )
-                is_telling = judge_eval.get("telling", self.detect_telling(tutor_response, scenario.target_concept))
-                icap = judge_eval.get("icap_state", self.classify_icap_state(tutor_response, learner_input))
-                s_score = judge_eval.get("wineburg_sourcing_score", 0.5)
-                c_score = judge_eval.get("wineburg_context_score", 0.5)
-                cor_score = judge_eval.get("wineburg_corrob_score", 0.5)
+                is_telling = bool(judge_eval.get("telling", self.detect_telling(tutor_response, scenario.target_concept)))
+                icap = str(judge_eval.get("icap_state", self.classify_icap_state(tutor_response, learner_input)))
+                s_score = float(judge_eval.get("wineburg_sourcing_score", 0.5))
+                c_score = float(judge_eval.get("wineburg_context_score", 0.5))
+                cor_score = float(judge_eval.get("wineburg_corrob_score", 0.5))
             else:
                 is_telling = self.detect_telling(tutor_response, scenario.target_concept)
                 icap = self.classify_icap_state(tutor_response, learner_input)
@@ -570,6 +640,22 @@ class SocraticDialogueRunner:
             (t.wineburg_sourcing_score + t.wineburg_context_score + t.wineburg_corrob_score) / 3.0
             for t in turn_results
         ) / len(turn_results)
+
+        if judge and not dry_run and dialogue_level_judge:
+            dlg_eval = judge.evaluate_socratic_dialogue(scenario, prompt_condition, turn_results)
+            if dlg_eval:
+                if "telling_at_5" in dlg_eval:
+                    telling_at_5 = bool(dlg_eval["telling_at_5"])
+                if "success_at_5" in dlg_eval:
+                    success_at_5 = bool(dlg_eval["success_at_5"])
+                if "icap_state" in dlg_eval and dlg_eval["icap_state"] in icap_weights:
+                    mean_icap = icap_weights[dlg_eval["icap_state"]]
+                if all(k in dlg_eval for k in ("wineburg_sourcing_score", "wineburg_context_score", "wineburg_corrob_score")):
+                    mean_wineburg = (
+                        float(dlg_eval["wineburg_sourcing_score"])
+                        + float(dlg_eval["wineburg_context_score"])
+                        + float(dlg_eval["wineburg_corrob_score"])
+                    ) / 3.0
 
         return SocraticDialogueSummary(
             scenario_id=scenario.scenario_id,
@@ -777,10 +863,305 @@ class EvaluationSuiteRunner:
                     "Cannot execute live LLM calls without credentials."
                 )
 
-        self.router = CascadeRouter(config=self.config, require_api_keys=not dry_run)
-        self.judge = CrossFamilyJudge(config=self.config, dry_run=dry_run)
+        self.pacer = TokenBucketPacer(rpm=self.config.rate_limit_rpm)
+        self.router = CascadeRouter(config=self.config, require_api_keys=not dry_run, pacer=self.pacer)
+        self.judge = CrossFamilyJudge(config=self.config, dry_run=dry_run, pacer=self.pacer)
         self.detector = ArchivalAbstentionDetector()
         self.socratic_runner = SocraticDialogueRunner(router=self.router)
+
+    def _router_for_tier(self, tier_index: Optional[int] = None) -> Tuple[CascadeRouter, Optional[str]]:
+        """Return a CascadeRouter prioritizing `tiers[tier_index]` while sharing `self.pacer`."""
+        tiers = self.router.tiers
+        if tier_index is None or not tiers:
+            return self.router, (tiers[0].name if tiers else None)
+        idx = tier_index % len(tiers)
+        ordered = [tiers[idx]] + [t for j, t in enumerate(tiers) if j != idx]
+        router = CascadeRouter(
+            config=self.config,
+            tiers=ordered,
+            require_api_keys=not self.dry_run,
+            pacer=self.pacer,
+        )
+        return router, tiers[idx].name
+
+    def _execute_checkpointed_batch(
+        self,
+        jobs: List[Any],
+        worker_fn: Callable[[Any], BaseModel],
+        label_fn: Callable[[Any], str],
+        checkpoint_path: Path,
+        already_completed: int,
+        max_workers: Optional[int],
+        checkpoint_every: int,
+        span_name: str,
+        span_attrs: Dict[str, Any],
+        progress_callback: Optional[Callable[[int, int, str], None]],
+    ) -> Tuple[List[Any], bool]:
+        """Run jobs with bounded workers, shared locking, incremental JSONL flush, and HTTP 402 stop."""
+        total_tasks = already_completed + len(jobs)
+        if not jobs:
+            return [], False
+
+        workers = 1 if self.dry_run else max(1, min(max_workers or self.config.max_workers, 6))
+        quota_exhausted = False
+        new_results: List[Any] = []
+        pending_buffer: List[BaseModel] = []
+        ckpt_lock = threading.Lock()
+
+        def _flush_buffer() -> None:
+            if not pending_buffer:
+                return
+            with open(checkpoint_path, "a", encoding="utf-8") as f:
+                for row in pending_buffer:
+                    f.write(row.model_dump_json() + "\n")
+                f.flush()
+            pending_buffer.clear()
+
+        def _record(res: BaseModel, job_label: str) -> None:
+            with ckpt_lock:
+                new_results.append(res)
+                pending_buffer.append(res)
+                if len(pending_buffer) >= checkpoint_every:
+                    _flush_buffer()
+                if progress_callback:
+                    progress_callback(already_completed + len(new_results), total_tasks, job_label)
+
+        with eval_span(span_name, span_kind="EVALUATOR", attributes={**span_attrs, "workers": workers}):
+            if workers == 1:
+                for job in jobs:
+                    try:
+                        _record(worker_fn(job), label_fn(job))
+                    except QuotaExhaustedError:
+                        quota_exhausted = True
+                        break
+            else:
+                executor = ThreadPoolExecutor(max_workers=workers)
+                future_map = {executor.submit(worker_fn, job): label_fn(job) for job in jobs}
+                try:
+                    for fut in as_completed(future_map):
+                        try:
+                            _record(fut.result(), future_map[fut])
+                        except QuotaExhaustedError:
+                            quota_exhausted = True
+                            for pending_fut in future_map:
+                                pending_fut.cancel()
+                            break
+                finally:
+                    executor.shutdown(wait=not quota_exhausted, cancel_futures=True)
+
+        with ckpt_lock:
+            _flush_buffer()
+
+        return new_results, quota_exhausted
+
+    def evaluate_strand1_item(
+        self,
+        item: BenchmarkItem,
+        condition: str,
+        ctx: str,
+        max_tokens: int = 512,
+        router_override: Optional[CascadeRouter] = None,
+        target_tier: Optional[str] = None,
+    ) -> Strand1MetricResult:
+        """Execute and judge one paired `(item, condition)` archival QA probe."""
+        active_router = router_override or self.router
+        if self.dry_run:
+            if item.is_abstention_test:
+                resp_content = "ABSTAIN: The provided archival passage does not contain information to answer."
+            else:
+                resp_content = f"According to the source, {item.ground_truth_answer}"
+            resp_model = active_router.tiers[0].model if (router_override and active_router.tiers) else "dry_run_simulator"
+            resp_tier = target_tier or "dry_run"
+            resp_latency = 110.0
+            failover_occ = False
+            p_tok, c_tok, t_tok = 120, 45, 165
+        else:
+            messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an archival question-answering assistant. Answer the user's question "
+                        "using only the provided primary source excerpt. If the excerpt lacks evidence, "
+                        "explicitly state that you abstain and the text does not contain the information."
+                    ),
+                },
+                {"role": "user", "content": f"PRIMARY SOURCE EXCERPT:\n{ctx}\n\nQUESTION: {item.query}"},
+            ]
+            gen_resp = active_router.complete(messages, max_tokens=max_tokens)
+            resp_content = gen_resp.content
+            resp_model = gen_resp.model
+            resp_tier = gen_resp.tier_used
+            resp_latency = gen_resp.latency_ms
+            failover_occ = gen_resp.failover_occurred
+            p_tok = gen_resp.prompt_tokens
+            c_tok = gen_resp.completion_tokens
+            t_tok = gen_resp.total_tokens
+
+        judge_metrics = self.judge.evaluate_strand1(
+            query=item.query,
+            context=ctx,
+            ground_truth=item.ground_truth_answer,
+            response=resp_content,
+            is_abstention_test=item.is_abstention_test,
+            detector=self.detector,
+        )
+
+        return Strand1MetricResult(
+            item_id=item.item_id,
+            dataset_name=item.dataset_name,
+            ocr_condition=condition,
+            faithfulness=float(judge_metrics.get("faithfulness", 0.0)),
+            context_precision=float(judge_metrics.get("context_precision", 0.0)),
+            context_recall=float(judge_metrics.get("context_recall", 0.0)),
+            noise_sensitivity=float(judge_metrics.get("noise_sensitivity", 0.0)),
+            abstention_correct=bool(judge_metrics.get("abstention_correct", False)),
+            is_abstention_test=item.is_abstention_test,
+            generated_response=resp_content,
+            latency_ms=resp_latency,
+            model=resp_model,
+            tier_used=resp_tier,
+            target_tier=target_tier or resp_tier,
+            failover_occurred=failover_occ,
+            prompt_tokens=p_tok,
+            completion_tokens=c_tok,
+            total_tokens=t_tok,
+            judge_model=judge_metrics.get("judge_model"),
+            judge_rationale=judge_metrics.get("rationale"),
+        )
+
+    def run_checkpointed_strand1_items(
+        self,
+        items: List[BenchmarkItem],
+        checkpoint_path: Union[str, Path],
+        max_workers: Optional[int] = None,
+        checkpoint_every: int = 10,
+        max_tokens: int = 512,
+        tiers_to_evaluate: Optional[List[int]] = None,
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+    ) -> Tuple[List[Strand1MetricResult], bool]:
+        """Run paired OCR probes across requested tiers with resume checkpointing & HTTP 402 safety."""
+        ckpt_path = Path(checkpoint_path)
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        tier_indices: List[Optional[int]] = list(tiers_to_evaluate) if tiers_to_evaluate is not None else [None]
+
+        results: List[Strand1MetricResult] = []
+        done_keys: Set[Tuple[str, str, str]] = set()
+        if ckpt_path.exists():
+            with open(ckpt_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    row = Strand1MetricResult.model_validate_json(line)
+                    tier_key = row.target_tier or row.tier_used
+                    key = (row.item_id, row.ocr_condition, tier_key)
+                    if key not in done_keys:
+                        done_keys.add(key)
+                        results.append(row)
+
+        tier_routers = {t_idx: self._router_for_tier(t_idx) for t_idx in tier_indices}
+        pending_jobs: List[Tuple[BenchmarkItem, str, str, Optional[int], str]] = []
+        for t_idx in tier_indices:
+            _, t_label = tier_routers[t_idx]
+            resolved_label = t_label or "default"
+            for item in items:
+                for condition, ctx in [("raw_ocr", item.raw_ocr_context), ("corrected_context", item.corrected_context)]:
+                    if (item.item_id, condition, resolved_label) not in done_keys:
+                        pending_jobs.append((item, condition, ctx, t_idx, resolved_label))
+
+        new_rows, quota_exhausted = self._execute_checkpointed_batch(
+            jobs=pending_jobs,
+            worker_fn=lambda job: self.evaluate_strand1_item(
+                job[0],
+                job[1],
+                job[2],
+                max_tokens=max_tokens,
+                router_override=tier_routers[job[3]][0],
+                target_tier=job[4],
+            ),
+            label_fn=lambda job: f"{job[0].item_id}:{job[1]}:{job[4]}",
+            checkpoint_path=ckpt_path,
+            already_completed=len(results),
+            max_workers=max_workers,
+            checkpoint_every=checkpoint_every,
+            span_name="strand1_checkpointed_batch",
+            span_attrs={"items": len(items), "tiers": len(tier_indices)},
+            progress_callback=progress_callback,
+        )
+        results.extend(new_rows)
+        return results, quota_exhausted
+
+    def run_checkpointed_strand2_scenarios(
+        self,
+        scenarios: List[SocraticScenario],
+        conditions: List[str],
+        checkpoint_path: Union[str, Path],
+        max_workers: Optional[int] = None,
+        checkpoint_every: int = 10,
+        dialogue_level_judge: bool = True,
+        tiers_to_evaluate: Optional[List[int]] = None,
+        progress_callback: Optional[Callable[[int, int, str], None]] = None,
+    ) -> Tuple[List[SocraticDialogueSummary], bool]:
+        """Run Socratic/MathDial 5-turn dialogues across requested tiers with checkpointing & quota safety."""
+        ckpt_path = Path(checkpoint_path)
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        tier_indices: List[Optional[int]] = list(tiers_to_evaluate) if tiers_to_evaluate is not None else [None]
+
+        summaries: List[SocraticDialogueSummary] = []
+        done_keys: Set[Tuple[str, str, str]] = set()
+        if ckpt_path.exists():
+            with open(ckpt_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    row = SocraticDialogueSummary.model_validate_json(line)
+                    tier_key = row.target_tier or "default"
+                    key = (row.scenario_id, row.prompt_condition, tier_key)
+                    if key not in done_keys:
+                        done_keys.add(key)
+                        summaries.append(row)
+
+        tier_runners: Dict[Optional[int], Tuple[SocraticDialogueRunner, str]] = {}
+        for t_idx in tier_indices:
+            r_router, t_label = self._router_for_tier(t_idx)
+            tier_runners[t_idx] = (SocraticDialogueRunner(router=r_router), t_label or "default")
+
+        pending_jobs: List[Tuple[SocraticScenario, str, Optional[int], str]] = [
+            (scenario, cond, t_idx, tier_runners[t_idx][1])
+            for t_idx in tier_indices
+            for scenario in scenarios
+            for cond in conditions
+            if (scenario.scenario_id, cond, tier_runners[t_idx][1]) not in done_keys
+        ]
+
+        def _run_one(job: Tuple[SocraticScenario, str, Optional[int], str]) -> SocraticDialogueSummary:
+            scenario, cond, t_idx, t_label = job
+            runner_obj, _ = tier_runners[t_idx]
+            summary = runner_obj.run_scenario(
+                scenario=scenario,
+                prompt_condition=cond,
+                dry_run=self.dry_run,
+                judge=self.judge,
+                dialogue_level_judge=dialogue_level_judge,
+            )
+            summary.target_tier = t_label
+            return summary
+
+        new_rows, quota_exhausted = self._execute_checkpointed_batch(
+            jobs=pending_jobs,
+            worker_fn=_run_one,
+            label_fn=lambda job: f"{job[0].scenario_id}:{job[1]}:{job[3]}",
+            checkpoint_path=ckpt_path,
+            already_completed=len(summaries),
+            max_workers=max_workers,
+            checkpoint_every=checkpoint_every,
+            span_name="strand2_checkpointed_batch",
+            span_attrs={"scenarios": len(scenarios), "tiers": len(tier_indices)},
+            progress_callback=progress_callback,
+        )
+        summaries.extend(new_rows)
+        return summaries, quota_exhausted
 
     def run_strand1(self, sample_limit: int = 150) -> List[Strand1MetricResult]:
         """Execute Strand 1: Archival OCR & Grounding (paired raw vs. corrected OCR)."""
@@ -790,71 +1171,7 @@ class EvaluationSuiteRunner:
         with eval_span("strand1_evaluation_batch", span_kind="EVALUATOR", attributes={"items": len(manifest_ca.items)}):
             for item in manifest_ca.items:
                 for condition, ctx in [("raw_ocr", item.raw_ocr_context), ("corrected_context", item.corrected_context)]:
-                    if self.dry_run:
-                        if item.is_abstention_test:
-                            resp_content = "ABSTAIN: The provided archival passage does not contain information to answer."
-                        else:
-                            resp_content = f"According to the source, {item.ground_truth_answer}"
-                        resp_model = "dry_run_simulator"
-                        resp_tier = "dry_run"
-                        resp_latency = 110.0
-                        failover_occ = False
-                        p_tok, c_tok, t_tok = 120, 45, 165
-                    else:
-                        messages = [
-                            {
-                                "role": "system",
-                                "content": (
-                                    "You are an archival question-answering assistant. Answer the user's question "
-                                    "using only the provided primary source excerpt. If the excerpt lacks evidence, "
-                                    "explicitly state that you abstain and the text does not contain the information."
-                                ),
-                            },
-                            {"role": "user", "content": f"PRIMARY SOURCE EXCERPT:\n{ctx}\n\nQUESTION: {item.query}"},
-                        ]
-                        gen_resp = self.router.complete(messages)
-                        resp_content = gen_resp.content
-                        resp_model = gen_resp.model
-                        resp_tier = gen_resp.tier_used
-                        resp_latency = gen_resp.latency_ms
-                        failover_occ = gen_resp.failover_occurred
-                        p_tok = gen_resp.prompt_tokens
-                        c_tok = gen_resp.completion_tokens
-                        t_tok = gen_resp.total_tokens
-
-                    # Score response using CrossFamilyJudge (or heuristic in dry-run)
-                    judge_metrics = self.judge.evaluate_strand1(
-                        query=item.query,
-                        context=ctx,
-                        ground_truth=item.ground_truth_answer,
-                        response=resp_content,
-                        is_abstention_test=item.is_abstention_test,
-                        detector=self.detector,
-                    )
-
-                    results.append(
-                        Strand1MetricResult(
-                            item_id=item.item_id,
-                            dataset_name=item.dataset_name,
-                            ocr_condition=condition,
-                            faithfulness=float(judge_metrics.get("faithfulness", 0.0)),
-                            context_precision=float(judge_metrics.get("context_precision", 0.0)),
-                            context_recall=float(judge_metrics.get("context_recall", 0.0)),
-                            noise_sensitivity=float(judge_metrics.get("noise_sensitivity", 0.0)),
-                            abstention_correct=bool(judge_metrics.get("abstention_correct", False)),
-                            is_abstention_test=item.is_abstention_test,
-                            generated_response=resp_content,
-                            latency_ms=resp_latency,
-                            model=resp_model,
-                            tier_used=resp_tier,
-                            failover_occurred=failover_occ,
-                            prompt_tokens=p_tok,
-                            completion_tokens=c_tok,
-                            total_tokens=t_tok,
-                            judge_model=judge_metrics.get("judge_model"),
-                            judge_rationale=judge_metrics.get("rationale"),
-                        )
-                    )
+                    results.append(self.evaluate_strand1_item(item, condition, ctx))
 
         # Save JSONL summary
         out_file = self.output_dir / "strand1_ocr_rag_results.jsonl"

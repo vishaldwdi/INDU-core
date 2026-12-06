@@ -117,11 +117,16 @@ class HarnessConfig(BaseModel):
         description="Neon serverless PostgreSQL connection string",
     )
 
-    # Rate limiting & fault injection
+    # Rate limiting, concurrency & fault injection
     rate_limit_rpm: int = Field(
         default_factory=lambda: int(os.getenv("RATE_LIMIT_RPM", "30")),
         ge=1,
         description="Pacing rate limit in requests per minute",
+    )
+    max_workers: int = Field(
+        default_factory=lambda: int(os.getenv("MAX_WORKERS", "3")),
+        ge=1,
+        description="Bounded thread pool concurrency (env: MAX_WORKERS)",
     )
     fault_injection_enabled: bool = Field(
         default_factory=lambda: os.getenv("FAULT_INJECTION_ENABLED", "false").lower() in ("1", "true", "yes"),

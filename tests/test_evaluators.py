@@ -482,8 +482,99 @@ def test_nim_model_discovery_sanitization():
     assert rec2["JUDGE_MODEL"] == "nvidia/nemotron-3-ultra-550b-a55b"
 
 
+def test_nim_discovery_excludes_non_instruct_specialists():
+    """Verify ising-calibration, video detectors, translators, and gliner2 are excluded from instruct tiers."""
+    import sys
+
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from scripts.check_nim_models import build_sanitized_inventory
+
+    noisy_catalog = [
+        {"id": "nvidia/nemotron-3.5-lightning-30b-a3b", "owned_by": "nvidia", "object": "model"},
+        {"id": "nvidia/ising-calibration-1.5-31b", "owned_by": "nvidia", "object": "model"},
+        {"id": "nvidia/ai-synthetic-video-detector", "owned_by": "nvidia", "object": "model"},
+        {"id": "nvidia/gliner2-large", "owned_by": "nvidia", "object": "model"},
+        {"id": "nvidia/riva-translate-4b-instruct", "owned_by": "nvidia", "object": "model"},
+        {"id": "perplexity/pplx-decider-7b", "owned_by": "perplexity", "object": "model"},
+        {"id": "z-ai/glm-5.3-flash", "owned_by": "z-ai", "object": "model"},
+        {"id": "mistralai/mistral-large-4-1t-a52b", "owned_by": "mistralai", "object": "model"},
+        {"id": "nvidia/nemotron-3-ultra-550b-a55b", "owned_by": "nvidia", "object": "model"},
+    ]
+    inv = build_sanitized_inventory(base_url="https://integrate.api.nvidia.com/v1", raw_models=noisy_catalog)
+    candidate_ids = [m["id"] for m in inv["sanitized_catalog"]]
+    assert "nvidia/ising-calibration-1.5-31b" not in candidate_ids
+    assert "nvidia/ai-synthetic-video-detector" not in candidate_ids
+    assert "nvidia/gliner2-large" not in candidate_ids
+    assert "nvidia/riva-translate-4b-instruct" not in candidate_ids
+    assert "perplexity/pplx-decider-7b" not in candidate_ids
+
+    rec = inv["recommended_selection"]
+    assert rec["TIER1_MODEL"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
+    assert rec["TIER2_MODEL"] == "z-ai/glm-5.3-flash"
+    assert rec["TIER3_MODEL"] == "mistralai/mistral-large-4-1t-a52b"
+    assert rec["JUDGE_MODEL"] == "nvidia/nemotron-3-ultra-550b-a55b"
+
+
+def test_token_bucket_pacer_and_checkpointed_quota_stop(tmp_path):
+    """Verify thread-safe TokenBucketPacer and graceful QuotaExhaustedError checkpoint preservation."""
+    from unittest.mock import patch
+    from indu_eval.cascade import QuotaExhaustedError, TokenBucketPacer
+
+    pacer = TokenBucketPacer(rpm=1200)
+    pacer.acquire()
+    pacer.acquire()
+
+    runner = EvaluationSuiteRunner(output_dir=tmp_path, dry_run=True)
+    items = [
+        BenchmarkItem(
+            item_id=f"item-{i}",
+            dataset_name="test-ckpt",
+            query=f"What happened in 191{i}?",
+            raw_ocr_context=f"Archival text 191{i}",
+            corrected_context=f"Archival text 191{i}.",
+            ground_truth_answer=f"Event 191{i}",
+        )
+        for i in range(4)
+    ]
+    ckpt_path = tmp_path / "ckpt_s1.jsonl"
+    call_counter = {"n": 0}
+    orig_eval = runner.evaluate_strand1_item
+
+    def failing_after_three(item, condition, ctx, **kwargs):
+        call_counter["n"] += 1
+        if call_counter["n"] > 3:
+            raise QuotaExhaustedError("Simulated HTTP 402 quota limit")
+        return orig_eval(item, condition, ctx, **kwargs)
+
+    with patch.object(runner, "evaluate_strand1_item", side_effect=failing_after_three):
+        rows, quota_hit = runner.run_checkpointed_strand1_items(
+            items=items,
+            checkpoint_path=ckpt_path,
+            checkpoint_every=2,
+            tiers_to_evaluate=[0],
+        )
+
+    assert quota_hit is True
+    assert len(rows) == 3
+    saved_lines = ckpt_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(saved_lines) == 3
+
+    # Resume remaining items seamlessly without duplicating saved rows
+    resumed_rows, quota_hit2 = runner.run_checkpointed_strand1_items(
+        items=items,
+        checkpoint_path=ckpt_path,
+        checkpoint_every=2,
+        tiers_to_evaluate=[0],
+    )
+    assert quota_hit2 is False
+    assert len(resumed_rows) == 8
+    assert len(ckpt_path.read_text(encoding="utf-8").strip().splitlines()) == 8
+
+
 def test_kaggle_notebook_structure():
-    """Verify notebooks/indu_mvda_live_kaggle.ipynb has 6 code cells and defaults to SMOKE_ONLY."""
+    """Verify notebooks/indu_mvda_live_kaggle.ipynb has 6 code cells, 6 modes, and STRAND1A_CHRONICLING active."""
     repo_root = Path(__file__).resolve().parent.parent
     nb_path = repo_root / "notebooks" / "indu_mvda_live_kaggle.ipynb"
     assert nb_path.exists()
@@ -492,7 +583,18 @@ def test_kaggle_notebook_structure():
     code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
     assert len(code_cells) == 6
     cell1_src = "".join(code_cells[0]["source"])
-    assert 'RUN_MODE = "SMOKE_ONLY"' in cell1_src
+    cell2_src = "".join(code_cells[1]["source"])
+    for mode in (
+        "SMOKE_ONLY",
+        "STRAND1A_CHRONICLING",
+        "STRAND1B_MULTIOCR",
+        "STRAND2A_SOCRATIC",
+        "STRAND2B_BASE_MATHDIAL",
+        "STRAND3_REDTEAM_DRIFT",
+    ):
+        assert mode in cell1_src
+    assert 'RUN_MODE = "STRAND1A_CHRONICLING"' in cell1_src
+    assert "probe_timeout=120.0" in cell2_src
     assert "kaggle_secrets" in cell1_src
     for idx, cell in enumerate(code_cells):
         compile("".join(cell["source"]), f"kaggle_cell_{idx+1}.py", "exec")
