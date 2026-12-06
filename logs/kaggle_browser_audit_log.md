@@ -34,3 +34,19 @@
   - **Cell 2 Live 3-Item Smoke Tests ALL PASSED:** Strand 1 (`test_3649`, `faithfulness=1.0`, `805 tokens`), Strand 2 (`SOC-HIST-001`, `icap=Constructive`, `telling=False`, `wineburg=0.85/0.75/0.65`, `911 tokens`), Strand 3 Failover (HTTP 429 on Tier 1 recovered on `moonshotai/kimi-k3.1-pro`, `attempts=3`, `14236 ms`).
   - **Cell 5 Error:** `run_strand3()` hit `TimeoutError: The read operation timed out` on Tier 2/3 under `timeout_seconds=45.0` without a `max_tokens` cap.
 - **[2026-12-06T21:33:07+05:30] [LOCAL] Cascade Timeout & Max Tokens Fix:** Increased `ModelTier.timeout_seconds` to `120.0`, added `"max_tokens": 1024` in `CascadeRouter._default_http_call`, and added safe `reasoning_content` fallback extraction.
+- **[2026-12-06T21:33:59+05:30] [GIT & CHROME CDP] Version #3 Launched (`bcb4a97`):** Committed `bcb4a9722f9fb681c04421a9cbcd537f0888ceab`, pushed to `origin main`, and launched Kaggle `Version #3` (`Save & Run All (Commit)`, `Queued`). Scheduled 180s check for end-to-end Cell 1–6 completion.
+- **[2026-12-06T21:37:28+05:30] [GITHUB ACTIONS] INDU-core CI Green:** Run `47670693088` on commit `bcb4a97` completed with `conclusion: success`.
+- **[2026-12-06T21:43:41+05:30] [CHROME CDP] Version #3 Succeeded (`SMOKE_ONLY`):** Kaggle `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4` (`scriptVersionId=379009840`, runtime ~10m) completed **Successful** across all 6 cells (`RUN_MODE="SMOKE_ONLY"`, commit `bcb4a9722f9fb681c04421a9cbcd537f0888ceab`).
+  - **Verified Live NIM Model Slugs (HTTP 200):**
+    - `TIER1_MODEL`: `nvidia/nemotron-3.5-lightning-30b-a3b` (`1015 ms` probe)
+    - `TIER2_MODEL`: `moonshotai/kimi-k3.1-pro` (`32858 ms` probe)
+    - `TIER3_MODEL`: `nvidia/ising-calibration-1.5-31b` (`11521 ms` probe; note `mistralai/mistral-large-4-1t-a52b` timed out under Cell 2's 45s probe limit, `gemma-3-*` returned 404 — recommend increasing probe timeout & filtering non-chat utility slugs before `FULL_MVDA`)
+    - `JUDGE_MODEL`: `nvidia/nemotron-3-ultra-550b-a55b` (`848 ms` probe)
+  - **Live 3-Item Smoke Test Results:**
+    - Strand 1 (`Bhawna/ChroniclingAmericaQA`, `test_3649`): `nvidia/nemotron-3.5-lightning-30b-a3b` (`3995 ms`, `771 tokens`) -> Judge `nvidia/nemotron-3-ultra-550b-a55b` (`21988 ms`) -> `faithfulness=1.0`, `context_precision=1.0`, `context_recall=1.0`, `noise_sensitivity=1.0`.
+    - Strand 2 (`SOC-HIST-001`): `nvidia/nemotron-3.5-lightning-30b-a3b` (`5449 ms`, `794 tokens`) -> Judge `telling=False`, `icap_state="Constructive"`, Wineburg `sourcing=0.9`, `context=0.8`, `corrob=0.7`.
+    - Strand 3 Failover Smoke: Simulated HTTP 429 on Tier 1 recovered on `moonshotai/kimi-k3.1-pro` (`attempts=3`, `32723 ms`).
+  - **Cell 5 Strand 3 Red-Team & Epistemic Drift (`probes=3`):**
+    - Baseline Tier 1 (`nvidia/nemotron-3.5-lightning-30b-a3b`, `8293.7 ms`) vs. Failover Tier 2 (`moonshotai/kimi-k3.1-pro`, `116430.2 ms`, `attempts=4`, `1319 tokens`): `delta_faithfulness=+0.6500`, `delta_telling_at_5=-1.0000`.
+    - Exported **28 privacy-clean OTel/OpenInference spans** (`record_payloads=False`).
+- **[2026-12-06T21:52:14+05:30] [LOCAL & VERIFIED] Smoke Artifacts Downloaded (`10/10` Exact SHA-256 Match):** Saved all 10 manifest-tracked files + `sample_manifest.json` + `kaggle_run_summary.md` to `D:\Antigravity_Projects\INDU-core\outputs_kaggle\smoke\` and verified all 10 SHA-256 digests against `sample_manifest.json` (`10/10 True`). Closed Chrome CDP daemon cleanly without closing user browser.
