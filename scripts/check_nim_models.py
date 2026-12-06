@@ -4,8 +4,8 @@ Sanitized NVIDIA NIM Open-Weight Model Discovery Utility for INDU-core.
 Queries `GET https://integrate.api.nvidia.com/v1/models` (or `NIM_BASE_URL/models`)
 using `NVIDIA_NIM_API_KEY` from environment variables (never printed, logged, or stored),
 filters active open-weight chat/instruct models across distinct architectural families
-(NVIDIA Nemotron, Mistral/Llama, and DeepSeek-hosted-on-NIM, plus a larger cross-family
-judge candidate), and writes a sanitized JSON inventory without any credentials.
+(NVIDIA Nemotron, DeepSeek/Moonshot/Qwen/Other open-weight on NIM, and Mistral/Llama,
+plus a larger cross-family judge candidate), and writes a sanitized JSON inventory without any credentials.
 """
 
 from __future__ import annotations
@@ -74,38 +74,31 @@ def fetch_nim_models(base_url: str, api_key: str, timeout: float = 30.0) -> List
 def select_distinct_family_models(models: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Filter active chat/instruct models into distinct families and recommend 3 tiers + 1 judge."""
     candidates = [m for m in models if _is_chat_instruct_candidate(str(m.get("id", "")))]
+    all_ids = sorted([str(m.get("id", "")) for m in candidates if m.get("id")])
 
-    nemotron_models = sorted(
-        [m["id"] for m in candidates if "nemotron" in m.get("id", "").lower()]
-    )
-    deepseek_nim_models = sorted(
-        [m["id"] for m in candidates if "deepseek" in m.get("id", "").lower()]
-    )
-    mistral_llama_models = sorted(
-        [
-            m["id"]
-            for m in candidates
-            if (
-                m.get("id", "").lower().startswith("mistralai/")
-                or m.get("id", "").lower().startswith("meta/")
-                or "llama-3" in m.get("id", "").lower()
-            )
-            and "nemotron" not in m.get("id", "").lower()
-        ]
-    )
-    qwen_or_large_models = sorted(
-        [
-            m["id"]
-            for m in candidates
-            if (
-                "70b" in m.get("id", "").lower()
-                or "405b" in m.get("id", "").lower()
-                or "253b" in m.get("id", "").lower()
-                or "ultra" in m.get("id", "").lower()
-                or "qwen" in m.get("id", "").lower()
-            )
-        ]
-    )
+    nemotron_models = [mid for mid in all_ids if "nemotron" in mid.lower()]
+    deepseek_nim_models = [mid for mid in all_ids if "deepseek" in mid.lower()]
+    mistral_llama_models = [
+        mid
+        for mid in all_ids
+        if (
+            mid.lower().startswith("mistralai/")
+            or mid.lower().startswith("meta/")
+            or "llama-3" in mid.lower()
+        )
+        and "nemotron" not in mid.lower()
+    ]
+    moonshot_qwen_other_models = [
+        mid
+        for mid in all_ids
+        if mid not in set(nemotron_models)
+        and mid not in set(mistral_llama_models)
+    ]
+    large_judge_candidates = [
+        mid
+        for mid in all_ids
+        if any(tag in mid.lower() for tag in ("550b", "405b", "253b", "ultra", "large", "120b", "72b", "70b", "kimi"))
+    ]
 
     def _pick_preferred(pool: List[str], preferred_substrings: List[str]) -> Optional[str]:
         for sub in preferred_substrings:
@@ -116,33 +109,38 @@ def select_distinct_family_models(models: List[Dict[str, Any]]) -> Dict[str, Any
 
     tier1 = _pick_preferred(
         nemotron_models,
-        ["nemotron-3", "nemotron-mini", "nemotron-super", "nemotron-70b", "nemotron"],
+        ["nemotron-3.5-lightning", "nemotron-3-nano", "nemotron-mini", "nemotron-super", "nemotron"],
     )
+
+    # Prefer DeepSeek-on-NIM if listed, else distinct cross-family open-weight tier (Moonshot Kimi / Qwen / GLM / Gemma)
+    tier2_pool = deepseek_nim_models if deepseek_nim_models else moonshot_qwen_other_models
     tier2 = _pick_preferred(
-        deepseek_nim_models,
-        ["deepseek-v3", "deepseek-r1-distill-llama", "deepseek-r1", "deepseek"],
+        tier2_pool,
+        ["deepseek-v4", "deepseek-v3", "deepseek-r1", "kimi-k3", "kimi", "qwen", "glm", "gemma"],
     )
+
     tier3 = _pick_preferred(
-        mistral_llama_models,
+        mistral_llama_models if mistral_llama_models else [m for m in all_ids if m not in {tier1, tier2}],
         ["mistral-small", "mistral-large", "llama-3.3-70b", "llama-3.1-8b", "mixtral", "mistral", "llama"],
     )
 
     # Select cross-family judge distinct from Tier 1, Tier 2, Tier 3 when possible
     used = {x for x in (tier1, tier2, tier3) if x}
-    judge_pool = [m for m in qwen_or_large_models if m not in used] or [
-        m.get("id") for m in candidates if m.get("id") not in used
+    judge_pool = [m for m in large_judge_candidates if m not in used] or [
+        mid for mid in all_ids if mid not in used
     ]
     judge = _pick_preferred(
         judge_pool,
-        ["405b", "ultra", "253b", "qwen2.5-72b", "qwen3", "llama-3.3-70b", "70b", "mistral-large"],
+        ["550b", "ultra", "405b", "253b", "mistral-large", "qwen2.5-72b", "70b", "120b"],
     )
 
     return {
         "filtered_families": {
             "nemotron": nemotron_models,
             "deepseek_nim": deepseek_nim_models,
+            "moonshot_qwen_other": moonshot_qwen_other_models,
             "mistral_llama": mistral_llama_models,
-            "large_judge_candidates": qwen_or_large_models,
+            "large_judge_candidates": large_judge_candidates,
         },
         "recommended_selection": {
             "TIER1_MODEL": tier1,
@@ -167,7 +165,12 @@ def build_sanitized_inventory(
     raw_models: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Build sanitized NIM model inventory dictionary without any credentials."""
-    resolved_base_url = base_url or os.getenv("NIM_BASE_URL") or os.getenv("NVIDIA_NIM_BASE_URL") or "https://integrate.api.nvidia.com/v1"
+    resolved_base_url = (
+        base_url
+        or os.getenv("NIM_BASE_URL")
+        or os.getenv("NVIDIA_NIM_BASE_URL")
+        or "https://integrate.api.nvidia.com/v1"
+    )
     if raw_models is None:
         resolved_key = api_key or os.getenv("NVIDIA_NIM_API_KEY")
         if not resolved_key:

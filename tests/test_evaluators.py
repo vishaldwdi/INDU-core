@@ -467,6 +467,20 @@ def test_nim_model_discovery_sanitization():
     assert "nvapi-" not in serialized
     assert "authorization" not in serialized
 
+    # Verify fallback when live NIM catalog omits deepseek slugs
+    no_ds_models = [
+        {"id": "nvidia/nemotron-3.5-lightning-30b-a3b", "owned_by": "nvidia", "object": "model"},
+        {"id": "moonshotai/kimi-k3_1-pro", "owned_by": "moonshotai", "object": "model"},
+        {"id": "mistralai/mistral-large-4-1t-a52b", "owned_by": "mistralai", "object": "model"},
+        {"id": "nvidia/nemotron-3-ultra-550b-a55b", "owned_by": "nvidia", "object": "model"},
+    ]
+    inv2 = build_sanitized_inventory(base_url="https://integrate.api.nvidia.com/v1", raw_models=no_ds_models)
+    rec2 = inv2["recommended_selection"]
+    assert rec2["TIER1_MODEL"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
+    assert rec2["TIER2_MODEL"] == "moonshotai/kimi-k3_1-pro"
+    assert rec2["TIER3_MODEL"] == "mistralai/mistral-large-4-1t-a52b"
+    assert rec2["JUDGE_MODEL"] == "nvidia/nemotron-3-ultra-550b-a55b"
+
 
 def test_kaggle_notebook_structure():
     """Verify notebooks/indu_mvda_live_kaggle.ipynb has 6 code cells and defaults to SMOKE_ONLY."""
