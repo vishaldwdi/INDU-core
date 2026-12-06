@@ -595,6 +595,7 @@ def test_kaggle_notebook_structure():
         assert mode in cell1_src
     assert 'RUN_MODE = "STRAND1A_CHRONICLING"' in cell1_src
     assert "probe_timeout=120.0" in cell2_src
+    assert "InMemorySpanExporter" in cell2_src
     assert "kaggle_secrets" in cell1_src
     for idx, cell in enumerate(code_cells):
         compile("".join(cell["source"]), f"kaggle_cell_{idx+1}.py", "exec")
