@@ -7,7 +7,7 @@ Universidade de Santiago de Compostela (USC), Department of History.
 
 from __future__ import annotations
 
-from indu_eval.cascade import CascadeResponse, CascadeRouter, ModelTier
+from indu_eval.cascade import CascadeResponse, CascadeRouter, ModelTier, build_tiers_from_config
 from indu_eval.config import HarnessConfig, load_config_from_env
 from indu_eval.datasets import (
     BenchmarkItem,
@@ -30,6 +30,7 @@ from indu_eval.evaluators import (
     SocraticDialogueSummary,
     SpanFailureAttributor,
     Strand1MetricResult,
+    build_judge_tier_from_config,
     compute_cohens_kappa,
     export_human_calibration_sheet,
 )
@@ -54,6 +55,8 @@ __all__ = [
     "CascadeRouter",
     "CascadeResponse",
     "ModelTier",
+    "build_tiers_from_config",
+    "build_judge_tier_from_config",
     "BenchmarkItem",
     "SocraticScenario",
     "SampleManifest",

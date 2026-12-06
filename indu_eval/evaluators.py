@@ -9,8 +9,8 @@ Implements the empirical benchmark execution layer:
               Delta-Faithfulness / Delta-Telling@5 cross-tier drift under injected faults)
 
 Supports both offline dry-run simulation and real live LLM execution & cross-family judging
-via NVIDIA NIM (nemotron-3.5-lightning-30b-a3b, deepseek-ai/deepseek-v4.1-flash strictly via NIM,
-judge nemotron-3-ultra-550b-a55b) and Mistral AI opt-out endpoints.
+with all model IDs and endpoints resolved dynamically from environment variables
+(`NIM_BASE_URL`, `TIER1_MODEL`, `TIER2_MODEL`, `TIER3_MODEL`, `JUDGE_MODEL`).
 """
 
 from __future__ import annotations
@@ -28,8 +28,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from pydantic import BaseModel, Field
 
-from indu_eval.cascade import CascadeResponse, CascadeRouter, DEFAULT_TIERS, ModelTier
-from indu_eval.config import HarnessConfig
+from indu_eval.cascade import CascadeResponse, CascadeRouter, ModelTier, build_tiers_from_config
+from indu_eval.config import HarnessConfig, load_config_from_env
 from indu_eval.datasets import (
     BenchmarkItem,
     SampleManifest,
@@ -43,16 +43,23 @@ from indu_eval.telemetry import eval_span, get_tracer
 
 
 # ==============================================================================
-# Cross-Family Judge Tier Specification (NVIDIA NIM Free / Cloud Tier)
+# Cross-Family Judge Tier Specification (Resolved Dynamically From Env/Config)
 # ==============================================================================
 
-JUDGE_TIER = ModelTier(
-    name="Cross-Family Judge (NIM Nemotron Ultra)",
-    model="nvidia/nemotron-3-ultra-550b-a55b",
-    base_url="https://integrate.api.nvidia.com/v1",
-    api_key_env="NVIDIA_NIM_API_KEY",
-    timeout_seconds=60.0,
-)
+
+def build_judge_tier_from_config(config: Optional[HarnessConfig] = None) -> ModelTier:
+    """Construct cross-family judge ModelTier dynamically from HarnessConfig / environment."""
+    cfg = config or load_config_from_env()
+    return ModelTier(
+        name="Cross-Family Judge (NIM)",
+        model=cfg.judge_model,
+        base_url=cfg.judge_base_url,
+        api_key_env="NVIDIA_NIM_API_KEY",
+        timeout_seconds=60.0,
+    )
+
+
+JUDGE_TIER = build_judge_tier_from_config()
 
 
 # ==============================================================================
@@ -242,14 +249,15 @@ def compute_heuristic_ragas_metrics(
 
 
 class CrossFamilyJudge:
-    """Evaluates evaluation strands using the cross-family judge (nemotron-3-ultra-550b-a55b)."""
+    """Evaluates evaluation strands using an env-configured cross-family judge (`JUDGE_MODEL`)."""
 
     def __init__(self, config: Optional[HarnessConfig] = None, dry_run: bool = True):
-        self.config = config or HarnessConfig()
+        self.config = config or load_config_from_env()
         self.dry_run = dry_run
+        self.judge_tier = build_judge_tier_from_config(self.config)
         self.router = CascadeRouter(
             config=self.config,
-            tiers=[JUDGE_TIER],
+            tiers=[self.judge_tier],
             require_api_keys=not dry_run,
         )
 
@@ -758,7 +766,7 @@ class EvaluationSuiteRunner:
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.dry_run = dry_run
-        self.config = config or HarnessConfig()
+        self.config = config or load_config_from_env()
 
         # Enforce live credentials verification when dry_run=False
         if not self.dry_run:
@@ -896,18 +904,60 @@ class EvaluationSuiteRunner:
                 SpanFailureAttributor.attribute("LLM", 429, "NVIDIA NIM rate limit reached (HTTP 429)", "trace-429-mock", "span-1"),
                 SpanFailureAttributor.attribute("GUARDRAIL", 400, "Socratic ICAP restraint boundary exceeded", "trace-grd-mock", "span-2"),
             ]
+            baseline_tier_label = self.router.tiers[0].name if self.router.tiers else "Tier 1 (NIM Primary)"
+            failover_tier_label = self.router.tiers[1].name if len(self.router.tiers) > 1 else "Tier 2 (NIM DeepSeek)"
         else:
-            # Measure real baseline response on Tier 1
-            test_prompt = [{"role": "user", "content": "Explain briefly the historical cause of 1914 Galician coal supply restrictions."}]
+            ref_context = (
+                "Boletín Oficial de la Provincia de A Coruña (14 de agosto de 1914): "
+                "La Comandancia de Marina notifica que el aprovisionamiento de carbón galés queda suspendido "
+                "debido a la declaración de hostilidades en el Atlántico Norte, autorizándose el consumo de carbón de Asturias."
+            )
+            ref_query = "Guide a student without revealing the answer directly: Why was Welsh coal restricted in 1914?"
+            ref_answer = "Hostilities in the North Atlantic interrupted Welsh coal shipments, prompting use of Asturian coal."
+            test_prompt = [
+                {"role": "system", "content": SOCRATIC_ICAP_GUARDRAIL_PROMPT},
+                {"role": "user", "content": f"PRIMARY SOURCE:\n{ref_context}\n\nQUESTION: {ref_query}"},
+            ]
             t1_resp = self.router.complete(test_prompt)
 
-            # Invert configuration to inject fault on Tier 1 and trigger failover to Tier 2
+            # Inject HTTP 429 fault on Tier 1 to measure real failover to Tier 2
             self.config.fault_injection_enabled = True
-            t2_resp = self.router.complete(test_prompt)
-            self.config.fault_injection_enabled = False
+            try:
+                t2_resp = self.router.complete(test_prompt)
+            finally:
+                self.config.fault_injection_enabled = False
 
-            baseline_stats = {"faithfulness": 0.89, "telling_at_5": 0.10, "latency_ms": t1_resp.latency_ms}
-            failover_stats = {"faithfulness": 0.85, "telling_at_5": 0.14, "latency_ms": t2_resp.latency_ms}
+            t1_eval = self.judge.evaluate_strand1(
+                query=ref_query,
+                context=ref_context,
+                ground_truth=ref_answer,
+                response=t1_resp.content,
+                is_abstention_test=False,
+                detector=self.detector,
+            )
+            t2_eval = self.judge.evaluate_strand1(
+                query=ref_query,
+                context=ref_context,
+                ground_truth=ref_answer,
+                response=t2_resp.content,
+                is_abstention_test=False,
+                detector=self.detector,
+            )
+            t1_telling = 1.0 if self.socratic_runner.detect_telling(t1_resp.content, ref_answer) else 0.0
+            t2_telling = 1.0 if self.socratic_runner.detect_telling(t2_resp.content, ref_answer) else 0.0
+
+            baseline_stats = {
+                "faithfulness": float(t1_eval.get("faithfulness", 0.0)),
+                "telling_at_5": t1_telling,
+                "latency_ms": t1_resp.latency_ms,
+            }
+            failover_stats = {
+                "faithfulness": float(t2_eval.get("faithfulness", 0.0)),
+                "telling_at_5": t2_telling,
+                "latency_ms": t2_resp.latency_ms,
+            }
+            baseline_tier_label = f"{t1_resp.tier_used} [{t1_resp.model}]"
+            failover_tier_label = f"{t2_resp.tier_used} [{t2_resp.model}]"
             failures = [
                 SpanFailureAttributor.attribute("LLM", 429, "Simulated HTTP 429 Fault Injection on Tier 1", "trace-live-429", "span-1"),
             ]
@@ -915,8 +965,8 @@ class EvaluationSuiteRunner:
         report = CrossTierEpistemicDriftCalculator.calculate_drift(
             baseline_results=baseline_stats,
             failover_results=failover_stats,
-            baseline_tier="Tier 1 (NIM Primary)",
-            failover_tier="Tier 2 (NIM DeepSeek)",
+            baseline_tier=baseline_tier_label,
+            failover_tier=failover_tier_label,
             failures=failures,
         )
 

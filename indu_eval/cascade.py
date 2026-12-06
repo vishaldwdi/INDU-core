@@ -1,12 +1,14 @@
 """
 Rate-limit-aware multi-provider inference cascade router.
 
-Implements an automated 3-tier failover cascade across zero-cost provider tiers:
-  - Tier 1: NVIDIA NIM Primary (e.g., nemotron-3.5-lightning-30b-a3b)
-  - Tier 2: NVIDIA NIM DeepSeek (deepseek-ai/deepseek-v4.1-flash routed strictly via NIM)
-  - Tier 3: Mistral AI Failover (mistral-small-latest with data-training opt-out)
+Implements an automated 3-tier failover cascade whose endpoints and model IDs
+(`NIM_BASE_URL`, `TIER1_MODEL`, `TIER2_MODEL`, `TIER3_MODEL`, `TIER3_BASE_URL`)
+are resolved strictly from `HarnessConfig` / environment variables:
+  - Tier 1: Primary generator via NVIDIA NIM
+  - Tier 2: Secondary generator routed strictly via NVIDIA NIM
+  - Tier 3: Cross-family failover (NVIDIA NIM or Mistral AI opt-out endpoint)
 
-Includes 30 RPM pacing, exponential backoff on HTTP 429/503, and chaos fault-injection.
+Includes RPM pacing, exponential backoff on HTTP 429/503, and chaos fault-injection.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import urllib.request
 
 from pydantic import BaseModel, Field
 
-from indu_eval.config import HarnessConfig
+from indu_eval.config import HarnessConfig, load_config_from_env
 from indu_eval.telemetry import eval_span
 
 
@@ -31,29 +33,35 @@ class ModelTier(BaseModel):
     model: str
     base_url: str
     api_key_env: str
-    timeout_seconds: float = 30.0
+    timeout_seconds: float = 45.0
 
 
-DEFAULT_TIERS: List[ModelTier] = [
-    ModelTier(
-        name="Tier 1 (NIM Primary)",
-        model="nvidia/nemotron-3.5-lightning-30b-a3b",
-        base_url="https://integrate.api.nvidia.com/v1",
-        api_key_env="NVIDIA_NIM_API_KEY",
-    ),
-    ModelTier(
-        name="Tier 2 (NIM DeepSeek)",
-        model="deepseek-ai/deepseek-v4.1-flash",
-        base_url="https://integrate.api.nvidia.com/v1",
-        api_key_env="NVIDIA_NIM_API_KEY",
-    ),
-    ModelTier(
-        name="Tier 3 (Mistral Failover)",
-        model="mistral-small-latest",
-        base_url="https://api.mistral.ai/v1",
-        api_key_env="MISTRAL_API_KEY",
-    ),
-]
+def build_tiers_from_config(config: Optional[HarnessConfig] = None) -> List[ModelTier]:
+    """Construct the 3-tier failover cascade dynamically from HarnessConfig / environment."""
+    cfg = config or load_config_from_env()
+    return [
+        ModelTier(
+            name="Tier 1 (NIM Primary)",
+            model=cfg.tier1_model,
+            base_url=cfg.nvidia_nim_base_url,
+            api_key_env="NVIDIA_NIM_API_KEY",
+        ),
+        ModelTier(
+            name="Tier 2 (NIM DeepSeek)",
+            model=cfg.tier2_model,
+            base_url=cfg.nvidia_nim_base_url,
+            api_key_env="NVIDIA_NIM_API_KEY",
+        ),
+        ModelTier(
+            name="Tier 3 (Cross-Family Failover)",
+            model=cfg.tier3_model,
+            base_url=cfg.tier3_base_url,
+            api_key_env=cfg.tier3_api_key_env,
+        ),
+    ]
+
+
+DEFAULT_TIERS: List[ModelTier] = build_tiers_from_config()
 
 
 class CascadeResponse(BaseModel):
@@ -81,8 +89,8 @@ class CascadeRouter:
         custom_caller: Optional[Callable[[ModelTier, List[Dict[str, str]], float], Dict[str, Any]]] = None,
         require_api_keys: bool = False,
     ):
-        self.config = config or HarnessConfig()
-        self.tiers = tiers or DEFAULT_TIERS
+        self.config = config or load_config_from_env()
+        self.tiers = tiers if tiers is not None else build_tiers_from_config(self.config)
         self.custom_caller = custom_caller
         self.require_api_keys = require_api_keys
         self._last_request_time = 0.0
@@ -101,6 +109,14 @@ class CascadeRouter:
             time.sleep(sleep_time)
         self._last_request_time = time.time()
 
+    def _resolve_api_key(self, tier: ModelTier) -> Optional[str]:
+        """Resolve API key safely from config or environment without ever logging it."""
+        if tier.api_key_env == "NVIDIA_NIM_API_KEY":
+            return self.config.nvidia_nim_api_key or os.environ.get("NVIDIA_NIM_API_KEY")
+        if tier.api_key_env == "MISTRAL_API_KEY":
+            return self.config.mistral_api_key or os.environ.get("MISTRAL_API_KEY")
+        return getattr(self.config, tier.api_key_env.lower(), None) or os.environ.get(tier.api_key_env)
+
     def _default_http_call(
         self,
         tier: ModelTier,
@@ -118,7 +134,7 @@ class CascadeRouter:
                 fp=None,
             )
 
-        api_key = getattr(self.config, tier.api_key_env.lower(), None) or os.environ.get(tier.api_key_env)
+        api_key = self._resolve_api_key(tier)
         if self.require_api_keys and not api_key:
             raise ValueError(
                 f"Missing API credential: environment variable '{tier.api_key_env}' is not configured for {tier.name}."
@@ -127,6 +143,7 @@ class CascadeRouter:
         endpoint = f"{tier.base_url.rstrip('/')}/chat/completions"
         headers = {
             "Content-Type": "application/json",
+            "User-Agent": "INDU-core-eval/0.1",
             "Authorization": f"Bearer {api_key or 'test-key'}",
         }
         body = {
@@ -202,8 +219,7 @@ class CascadeRouter:
                         ) or "429" in str(exc) or "503" in str(exc)
 
                         if is_rate_limit:
-                            # Exponential backoff before next attempt or next tier
-                            backoff = min(0.2 * (2**retry), 2.0)
+                            backoff = min(0.5 * (2**retry), 8.0)
                             time.sleep(backoff)
                             continue
                         else:

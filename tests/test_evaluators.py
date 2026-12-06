@@ -400,3 +400,79 @@ def test_human_calibration_sheet_stratified_subsample(tmp_path: Path):
     assert "predicted_telling" in rows[0]
     assert "predicted_icap_state" in rows[0]
     assert "model" in rows[0]
+
+
+# ==============================================================================
+# 8. Env-Driven Config, NIM Discovery & Kaggle Notebook Tests
+# ==============================================================================
+
+
+def test_env_driven_models_and_endpoints(monkeypatch):
+    """Verify TIER1_MODEL, TIER2_MODEL, TIER3_MODEL, JUDGE_MODEL, and NIM_BASE_URL load strictly from env."""
+    from indu_eval.cascade import CascadeRouter
+    from indu_eval.config import load_config_from_env
+    from indu_eval.evaluators import CrossFamilyJudge
+
+    monkeypatch.setenv("NIM_BASE_URL", "https://custom-nim-mirror.example.org/v1")
+    monkeypatch.setenv("TIER1_MODEL", "custom/nemotron-test")
+    monkeypatch.setenv("TIER2_MODEL", "deepseek-ai/deepseek-test-nim")
+    monkeypatch.setenv("TIER3_MODEL", "mistralai/mistral-test-nim")
+    monkeypatch.setenv("JUDGE_MODEL", "qwen/qwen-judge-test")
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+
+    cfg = load_config_from_env()
+    assert cfg.nvidia_nim_base_url == "https://custom-nim-mirror.example.org/v1"
+    assert cfg.tier3_base_url == "https://custom-nim-mirror.example.org/v1"
+    assert cfg.tier3_api_key_env == "NVIDIA_NIM_API_KEY"
+
+    router = CascadeRouter(config=cfg)
+    assert [t.model for t in router.tiers] == [
+        "custom/nemotron-test",
+        "deepseek-ai/deepseek-test-nim",
+        "mistralai/mistral-test-nim",
+    ]
+    assert all(t.base_url == "https://custom-nim-mirror.example.org/v1" for t in router.tiers)
+
+    judge = CrossFamilyJudge(config=cfg, dry_run=True)
+    assert judge.judge_tier.model == "qwen/qwen-judge-test"
+    assert judge.judge_tier.base_url == "https://custom-nim-mirror.example.org/v1"
+
+
+def test_nim_model_discovery_sanitization():
+    """Verify check_nim_models selects distinct families and emits zero credentials."""
+    from scripts.check_nim_models import build_sanitized_inventory
+
+    mock_models = [
+        {"id": "nvidia/nemotron-3.5-mini-instruct", "owned_by": "nvidia", "object": "model"},
+        {"id": "deepseek-ai/deepseek-v3.2-instruct", "owned_by": "deepseek-ai", "object": "model"},
+        {"id": "mistralai/mistral-small-24b-instruct", "owned_by": "mistralai", "object": "model"},
+        {"id": "qwen/qwen2.5-72b-instruct", "owned_by": "qwen", "object": "model"},
+        {"id": "nvidia/nv-embedqa-e5-v5", "owned_by": "nvidia", "object": "model"},  # should be filtered out
+    ]
+    inv = build_sanitized_inventory(base_url="https://integrate.api.nvidia.com/v1", raw_models=mock_models)
+
+    rec = inv["recommended_selection"]
+    assert rec["TIER1_MODEL"] == "nvidia/nemotron-3.5-mini-instruct"
+    assert rec["TIER2_MODEL"] == "deepseek-ai/deepseek-v3.2-instruct"
+    assert rec["TIER3_MODEL"] == "mistralai/mistral-small-24b-instruct"
+    assert rec["JUDGE_MODEL"] == "qwen/qwen2.5-72b-instruct"
+    assert inv["total_chat_candidates"] == 4
+    serialized = json.dumps(inv).lower()
+    assert "nvapi-" not in serialized
+    assert "authorization" not in serialized
+
+
+def test_kaggle_notebook_structure():
+    """Verify notebooks/indu_mvda_live_kaggle.ipynb has 6 code cells and defaults to SMOKE_ONLY."""
+    repo_root = Path(__file__).resolve().parent.parent
+    nb_path = repo_root / "notebooks" / "indu_mvda_live_kaggle.ipynb"
+    assert nb_path.exists()
+
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(code_cells) == 6
+    cell1_src = "".join(code_cells[0]["source"])
+    assert 'RUN_MODE = "SMOKE_ONLY"' in cell1_src
+    assert "kaggle_secrets" in cell1_src
+    for idx, cell in enumerate(code_cells):
+        compile("".join(cell["source"]), f"kaggle_cell_{idx+1}.py", "exec")

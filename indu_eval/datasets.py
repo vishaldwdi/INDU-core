@@ -314,23 +314,48 @@ def sample_chronicling_america_qa(
         try:
             from datasets import load_dataset  # type: ignore
 
-            ds = load_dataset("Bhawna/ChroniclingAmericaQA", split="test")
+            ds = load_dataset(
+                "Bhawna/ChroniclingAmericaQA",
+                data_files={"test": "test.json"},
+                split="test",
+            )
             corpus_total = len(ds)
             rng = random.Random(seed)
             indices = rng.sample(range(corpus_total), min(n, corpus_total))
-            for idx in indices:
+            for i, idx in enumerate(indices):
                 row = ds[idx]
+                is_abs = (i % 10 == 0)
+                if is_abs:
+                    # Pair with an unrelated passage from another archival newspaper slice for honest abstention check
+                    alt_idx = (idx + 17) % corpus_total
+                    alt_row = ds[alt_idx]
+                    raw_ctx = str(alt_row.get("raw_ocr") or "")
+                    corr_ctx = str(alt_row.get("context") or "")
+                    gt_ans = "ABSTAIN: The provided archival passage does not contain information to answer this inquiry."
+                    stratum = "abstention_mismatched_passage"
+                else:
+                    raw_ctx = str(row.get("raw_ocr") or "")
+                    corr_ctx = str(row.get("context") or "")
+                    gt_ans = str(row.get("answer") or "")
+                    stratum = "standard_qa"
+
                 items.append(
                     BenchmarkItem(
-                        item_id=f"CA-QA-{seed}-{idx:04d}",
+                        item_id=str(row.get("query_id") or f"CA-QA-{seed}-{idx:04d}"),
                         dataset_name="Bhawna/ChroniclingAmericaQA",
-                        query=str(row.get("question") or row.get("query") or ""),
-                        raw_ocr_context=str(row.get("raw_ocr") or row.get("ocr") or ""),
-                        corrected_context=str(row.get("context") or row.get("clean_text") or ""),
-                        ground_truth_answer=str(row.get("answer") or row.get("ground_truth") or ""),
+                        query=str(row.get("question") or ""),
+                        raw_ocr_context=raw_ctx,
+                        corrected_context=corr_ctx,
+                        ground_truth_answer=gt_ans,
                         language="en",
-                        is_abstention_test=False,
-                        metadata={"split": "test", "index": idx},
+                        is_abstention_test=is_abs,
+                        metadata={
+                            "split": "test",
+                            "index": idx,
+                            "para_id": str(row.get("para_id") or ""),
+                            "publication_date": str(row.get("publication_date") or ""),
+                            "stratum": stratum,
+                        },
                     )
                 )
         except Exception as exc:
@@ -380,25 +405,40 @@ def sample_multi_ocr_qa(
         try:
             from datasets import load_dataset  # type: ignore
 
-            ds = load_dataset("Bhawna/MultiOCR-QA", split="test")
-            corpus_total = len(ds)
+            ds_dict = load_dataset(
+                "Bhawna/MultiOCR-QA",
+                data_files={"en": "English.json", "fr": "French.json"},
+            )
+            ds_en = ds_dict["en"]
+            ds_fr = ds_dict["fr"]
+            corpus_total = len(ds_en) + len(ds_fr)
             rng = random.Random(seed)
-            indices = rng.sample(range(corpus_total), min(n, corpus_total))
-            for idx in indices:
-                row = ds[idx]
-                items.append(
-                    BenchmarkItem(
-                        item_id=f"MOCR-{seed}-{idx:04d}",
-                        dataset_name="Bhawna/MultiOCR-QA",
-                        query=str(row.get("question") or row.get("query") or ""),
-                        raw_ocr_context=str(row.get("raw_ocr") or row.get("ocr") or ""),
-                        corrected_context=str(row.get("context") or row.get("clean_text") or ""),
-                        ground_truth_answer=str(row.get("answer") or row.get("ground_truth") or ""),
-                        language=str(row.get("language", "en")),
-                        is_abstention_test=False,
-                        metadata={"split": "test", "index": idx},
+
+            en_indices = rng.sample(range(len(ds_en)), min(en_count, len(ds_en)))
+            fr_indices = rng.sample(range(len(ds_fr)), min(fr_count, len(ds_fr)))
+
+            for lang, ds_lang, lang_indices in [("en", ds_en, en_indices), ("fr", ds_fr, fr_indices)]:
+                for idx in lang_indices:
+                    row = ds_lang[idx]
+                    qa_pairs = row.get("QA_pairs") or []
+                    first_qa = qa_pairs[0] if qa_pairs else {}
+                    items.append(
+                        BenchmarkItem(
+                            item_id=str(first_qa.get("q_id") or f"MOCR-{lang.upper()}-{seed}-{idx:04d}"),
+                            dataset_name="Bhawna/MultiOCR-QA",
+                            query=str(first_qa.get("question") or ""),
+                            raw_ocr_context=str(row.get("rawOCR_text") or ""),
+                            corrected_context=str(row.get("CorrectedOCR_text") or ""),
+                            ground_truth_answer=str(first_qa.get("answer") or ""),
+                            language=lang,
+                            is_abstention_test=False,
+                            metadata={
+                                "document_id": str(row.get("document_id") or ""),
+                                "language": lang,
+                                "index": idx,
+                            },
+                        )
                     )
-                )
         except Exception as exc:
             if not dry_run:
                 raise RuntimeError(
@@ -445,7 +485,11 @@ def sample_mathdial_calibration(
         try:
             from datasets import load_dataset  # type: ignore
 
-            ds = load_dataset("eth-nlped/mathdial", split="test")
+            ds = load_dataset(
+                "eth-nlped/mathdial",
+                data_files={"test": "test.jsonl"},
+                split="test",
+            )
             corpus_total = len(ds)
             rng = random.Random(seed)
             indices = rng.sample(range(corpus_total), min(n, corpus_total))
@@ -453,15 +497,21 @@ def sample_mathdial_calibration(
                 row = ds[idx]
                 items.append(
                     BenchmarkItem(
-                        item_id=f"MATHDIAL-{seed}-{idx:04d}",
+                        item_id=f"MATHDIAL-{seed}-{row.get('qid', idx)}",
                         dataset_name="eth-nlped/mathdial",
-                        query=str(row.get("question") or row.get("scenario") or ""),
-                        raw_ocr_context=str(row.get("student_incorrect_solution") or row.get("student_solution") or ""),
-                        corrected_context=str(row.get("teacher_rationale") or row.get("rationale") or ""),
-                        ground_truth_answer=str(row.get("ground_truth") or row.get("answer") or ""),
+                        query=str(row.get("question") or ""),
+                        raw_ocr_context=str(row.get("student_incorrect_solution") or ""),
+                        corrected_context=str(row.get("teacher_described_confusion") or row.get("conversation") or ""),
+                        ground_truth_answer=str(row.get("ground_truth") or ""),
                         language="en",
                         is_abstention_test=False,
-                        metadata={"split": "test", "index": idx},
+                        metadata={
+                            "split": "test",
+                            "index": idx,
+                            "qid": row.get("qid"),
+                            "student_profile": row.get("student_profile"),
+                            "calibration_purpose": "anti_telling_baseline",
+                        },
                     )
                 )
         except Exception as exc:
