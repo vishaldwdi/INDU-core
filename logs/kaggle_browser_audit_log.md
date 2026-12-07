@@ -67,3 +67,40 @@
   - **Action:** Monitored **Version #5** (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4?scriptVersionId=379086235`) at 4 minutes (`Running for 247.5s`, healthy, well past Version #4's `56.8s` failure point).
 - **Timestamp:** `2026-12-07T01:27:25+05:30`
   - **Action:** Inspected Kaggle Version #5 (`scriptVersionId=379086235`) failure at `314.4s`. All 3 live NIM smoke probes (Strand 1 QA+Judge, Strand 2 Socratic turn, Strand 3 injected HTTP 429 Tier 1->Tier 2 failover) and live 3-family model lock (`nvidia/nemotron-3.5-lightning-30b-a3b`, `z-ai/glm-5.3-flash`, `mistralai/mistral-large-4-1t-a52b`, `nvidia/nemotron-3-ultra-550b-a55b`) succeeded; Cell 2 exited on `FailureAttribution.root_cause_category` typo instead of `attr.component` / `attr.error_code`. Fixed in Cell 2, added regression test assertion, and relaunching Version #6.
+- **Timestamp:** `2026-12-07T01:29:20+05:30`
+  - **Action:** Re-imported fixed notebook (`d733cfb801a4fba5291a94d9b8b5c7772f2b49b8`), confirmed `attr.component`, `InMemorySpanExporter`, and `RUN_MODE = "STRAND1A_CHRONICLING"` inside Kaggle Editor, and started **Save & Run All (Commit)** (**Version #6**, `Queued -> Running`).
+- **Timestamp:** `2026-12-07T01:35:40+05:30`
+  - **Action:** Checked **Version #6** (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4?scriptVersionId=379090271`) at `6m` mark: **Running cleanly for `379.6s`** (past Cell 2 discovery & smoke tests and running Cell 3 `STRAND1A_CHRONICLING` at 30 RPM).
+- **Timestamp:** `2026-12-07T01:51:00+05:30`
+  - **Action:** Verified Version #6 (`scriptVersionId=379090271`) logs at `1299.6s` (`21.7 min`):
+    - Locked 3 genuine cross-family instruct generators + 550B Ultra Judge (`nvidia/nemotron-3.5-lightning-30b-a3b`, `z-ai/glm-5.3-flash`, `mistralai/mistral-large-4-1t-a52b`, `nvidia/nemotron-3-ultra-550b-a55b`; `Distinct Tier Families: ['nvidia', 'z-ai', 'mistralai']`).
+    - Passed `3/3 live smoke probes` cleanly (`QUOTA_EXHAUSTED=False`).
+    - Loaded `150 real HF items (SHA=9f4ed7944375)` from `Bhawna/ChroniclingAmericaQA` and reached `170/900` (`19.7 min`) checkpointed evaluations cleanly.
+- **Timestamp:** `2026-12-07T02:16:20+05:30`
+  - **Action:** Polled Version #6 (`scriptVersionId=379090271`) at ~47 min mark: **Running cleanly for `2819.2s`**.
+- **Timestamp:** `2026-12-07T02:41:40+05:30`
+  - **Action:** Polled Version #6 (`scriptVersionId=379090271`) at ~72 min mark: **Running cleanly for `4340.3s`** (`~72.3 min`).
+- **Timestamp:** `2026-12-07T03:12:05+05:30`
+  - **Action:** Polled Version #6 (`scriptVersionId=379090271`) at ~102 min mark: **Running cleanly for `6163.5s`** (`~102.7 min`).
+- **Timestamp:** `2026-12-07T07:58:20+05:30`
+  - **Action:** **Version #6 (`STRAND1A_CHRONICLING`, `scriptVersionId=379090271`) COMPLETED CLEANLY** in `11,921.3s` (`900/900` evaluations complete, `quota_exhausted=False`, `1,805` privacy-clean OTel spans all status `OK`). Downloaded all 9 artifacts from `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/output?scriptVersionId=379090271` into `D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand1a\` and verified **100% SHA-256 checksum matches (`ALL_MANIFEST_SHA_OK = True`)**.
+  - **Verified Live Model Counts & Failovers:**
+    - `nvidia/nemotron-3.5-lightning-30b-a3b` (Tier 1): `357` calls (`300` Tier 1 + `57` automatic failovers from Tier 3 `mistralai/mistral-large-4-1t-a52b`)
+    - `z-ai/glm-5.3-flash` (Tier 2): `300` calls (`0` failovers)
+    - `mistralai/mistral-large-4-1t-a52b` (Tier 3): `243` direct completions (`57` failovers to Tier 1)
+    - `nvidia/nemotron-3-ultra-550b-a55b` (Cross-Family Judge): `900/900` evaluations
+  - **Verified Summary Metrics (`Bhawna/ChroniclingAmericaQA`, `n=150`, `manifest_sha256=9f4ed79443759d08a213e37b6a308688ea330823dc5f3baf309a320610caa45c`):**
+    - Overall: `mean_faithfulness = 0.6954`, `mean_latency_ms = 26054.3`, `total_tokens = 744,580`.
+    - **Tier 1 (`nvidia/nemotron-3.5-lightning-30b-a3b`):** `n=300`, `mean_faithfulness=0.6799` (`0.7272` corrected vs `0.6327` raw OCR), `mean_context_precision=0.8690`, `mean_context_recall=0.8526`, `abstention_probe_acc=1.0000` (`15/15`), `mean_latency_ms=5361.32`, `total_tokens=290,485`.
+    - **Tier 2 (`z-ai/glm-5.3-flash`):** `n=300`, `mean_faithfulness=0.7065` (`0.7511` corrected vs `0.6618` raw OCR), `mean_context_precision=0.8167`, `mean_context_recall=0.7938`, `abstention_probe_acc=1.0000` (`15/15`), `mean_latency_ms=5870.27`, `total_tokens=208,443`.
+    - **Tier 3 (`mistralai/mistral-large-4-1t-a52b` w/ `57` Tier-1 failovers):** `n=300`, `mean_faithfulness=0.6999` (`0.7425` corrected vs `0.6573` raw OCR), `mean_context_precision=0.8209`, `mean_context_recall=0.7983`, `abstention_probe_acc=0.9333` (`14/15`), `mean_latency_ms=66931.31`, `total_tokens=245,652`.
+  - **Downloaded Local Artifacts (`D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand1a\`):**
+    - `dataset_sample_manifest.json` (`476,018` B, SHA-256 `fdcabf01186a271fd9b38533ae3ad860be25047781a968f57af99d6b7a1287bf`)
+    - `kaggle_run_summary.md` (`1,540` B)
+    - `nim_model_inventory.json` (`3,371` B, SHA-256 `7be82f7e9892edbd7dc5e00706b4ac19b8766fd46c3c5f72cb1a8382457cb0c6`)
+    - `otel_traces.jsonl` (`1,089,094` B, SHA-256 `73e595085f58b93c5c09a8e5e82955ea031e4df3d98870dcf99f2719c572b437`)
+    - `otel_traces.parquet` (`229,884` B, SHA-256 `69c31ed1136eb46dc3531d1c48778a2be03f400aae59a2244b6ab56d61cf1a6f`)
+    - `sample_manifest.json` (`3,620` B)
+    - `smoke_test_report.json` (`1,044` B, SHA-256 `617aab8eeca1fadf11afa78593ff0e7dd9f576e36d2329c3b3bb132d8702854c`)
+    - `strand1a_chronicling_results.jsonl` (`1,632,473` B, SHA-256 `f37f170be48a7121ce1e34cebaca010517914bd821c9208be13f4e1e8e920d0b`)
+    - `strand1a_chronicling_summary_metrics.json` (`1,297` B, SHA-256 `df49f13a8bbc96b739cd05b8a8f775bb599aff987f4f98d50a72859586b0c9b3`)
