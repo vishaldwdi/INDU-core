@@ -104,3 +104,9 @@
     - `smoke_test_report.json` (`1,044` B, SHA-256 `617aab8eeca1fadf11afa78593ff0e7dd9f576e36d2329c3b3bb132d8702854c`)
     - `strand1a_chronicling_results.jsonl` (`1,632,473` B, SHA-256 `f37f170be48a7121ce1e34cebaca010517914bd821c9208be13f4e1e8e920d0b`)
     - `strand1a_chronicling_summary_metrics.json` (`1,297` B, SHA-256 `df49f13a8bbc96b739cd05b8a8f775bb599aff987f4f98d50a72859586b0c9b3`)
+
+---
+### Prompt X-Kaggle — Strict Model-Locked Sequential Execution (`STRAND1B_MULTIOCR` -> `STRAND2A_SOCRATIC`)
+
+- **Timestamp:** `2026-12-08T00:54:00+05:30`
+  - **Action:** Pinned exact Version #6 model slugs (`TIER1_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, `TIER2_MODEL=z-ai/glm-5.3-flash`, `TIER3_MODEL=mistralai/mistral-large-4-1t-a52b`, `JUDGE_MODEL=nvidia/nemotron-3-ultra-550b-a55b`) inside `notebooks/indu_mvda_live_kaggle.ipynb` (`LOCKED_NIM_MODELS`), added `language` propagation + `per_language_ocr_summary` (EN vs FR) on `Strand1MetricResult`/Cell 3, added holistic ICAP/Wineburg fields on `SocraticDialogueSummary`, and added `blind=True` stratified 60-item `human_calibration_sheet.csv` export (zero model/tier/judge columns). Configured Run 1 with `RUN_MODE = "STRAND1B_MULTIOCR"`.

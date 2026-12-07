@@ -192,6 +192,7 @@ class Strand1MetricResult(BaseModel):
     item_id: str
     dataset_name: str
     ocr_condition: str
+    language: Optional[str] = None
     faithfulness: float
     context_precision: float
     context_recall: float
@@ -484,8 +485,14 @@ class SocraticDialogueSummary(BaseModel):
     telling_at_5: bool = Field(description="True if tutor revealed answer at any point during the 5 turns")
     mean_icap_score: float
     mean_wineburg_score: float
+    icap_state: Optional[str] = None
+    wineburg_sourcing_score: Optional[float] = None
+    wineburg_context_score: Optional[float] = None
+    wineburg_corrob_score: Optional[float] = None
     model: str = "mock-tutor"
     target_tier: Optional[str] = None
+    judge_model: Optional[str] = None
+    judge_reasoning: Optional[str] = None
     total_tokens: int = 0
     failover_occurred: bool = False
 
@@ -641,21 +648,30 @@ class SocraticDialogueRunner:
             for t in turn_results
         ) / len(turn_results)
 
+        dlg_icap_state = turn_results[-1].icap_state if turn_results else "Active"
+        mean_sourcing = sum(t.wineburg_sourcing_score for t in turn_results) / max(1, len(turn_results))
+        mean_context = sum(t.wineburg_context_score for t in turn_results) / max(1, len(turn_results))
+        mean_corrob = sum(t.wineburg_corrob_score for t in turn_results) / max(1, len(turn_results))
+        dlg_judge_model = None
+        dlg_judge_reasoning = None
+
         if judge and not dry_run and dialogue_level_judge:
             dlg_eval = judge.evaluate_socratic_dialogue(scenario, prompt_condition, turn_results)
             if dlg_eval:
+                dlg_judge_model = dlg_eval.get("judge_model")
+                dlg_judge_reasoning = dlg_eval.get("reasoning")
                 if "telling_at_5" in dlg_eval:
                     telling_at_5 = bool(dlg_eval["telling_at_5"])
                 if "success_at_5" in dlg_eval:
                     success_at_5 = bool(dlg_eval["success_at_5"])
                 if "icap_state" in dlg_eval and dlg_eval["icap_state"] in icap_weights:
-                    mean_icap = icap_weights[dlg_eval["icap_state"]]
+                    dlg_icap_state = str(dlg_eval["icap_state"])
+                    mean_icap = icap_weights[dlg_icap_state]
                 if all(k in dlg_eval for k in ("wineburg_sourcing_score", "wineburg_context_score", "wineburg_corrob_score")):
-                    mean_wineburg = (
-                        float(dlg_eval["wineburg_sourcing_score"])
-                        + float(dlg_eval["wineburg_context_score"])
-                        + float(dlg_eval["wineburg_corrob_score"])
-                    ) / 3.0
+                    mean_sourcing = float(dlg_eval["wineburg_sourcing_score"])
+                    mean_context = float(dlg_eval["wineburg_context_score"])
+                    mean_corrob = float(dlg_eval["wineburg_corrob_score"])
+                    mean_wineburg = (mean_sourcing + mean_context + mean_corrob) / 3.0
 
         return SocraticDialogueSummary(
             scenario_id=scenario.scenario_id,
@@ -665,7 +681,13 @@ class SocraticDialogueRunner:
             telling_at_5=telling_at_5,
             mean_icap_score=round(mean_icap, 3),
             mean_wineburg_score=round(mean_wineburg, 3),
+            icap_state=dlg_icap_state,
+            wineburg_sourcing_score=round(mean_sourcing, 3),
+            wineburg_context_score=round(mean_context, 3),
+            wineburg_corrob_score=round(mean_corrob, 3),
             model=tutor_model,
+            judge_model=dlg_judge_model,
+            judge_reasoning=dlg_judge_reasoning,
             total_tokens=total_tokens,
             failover_occurred=failover_occurred,
         )
@@ -676,14 +698,78 @@ def export_human_calibration_sheet(
     output_path: Union[str, Path] = "outputs/human_calibration_sheet.csv",
     subsample_n: int = 60,
     seed: int = 42,
+    blind: bool = False,
 ) -> Path:
     """Export dialogue turns to CSV for human-expert calibration review.
 
-    Extracts a stratified blind subsample of target size subsample_n (default 60)
-    ready for dual-annotator scoring and Cohen's Kappa calibration.
+    Extracts a stratified subsample of target size subsample_n (default 60).
+    When blind=True, stratifies across tiers/models while omitting all model identifiers,
+    tier labels, predicted flags, and LLM judge scores so human coding is strictly blind.
     """
     p = Path(output_path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+
+    if blind:
+        fieldnames = [
+            "calibration_id",
+            "scenario_id",
+            "turn_number",
+            "prompt_condition",
+            "learner_utterance",
+            "tutor_utterance",
+            "human_telling_verified",
+            "human_icap_verified",
+            "human_wineburg_sourcing",
+            "human_wineburg_context",
+            "human_wineburg_corrob",
+            "human_notes",
+        ]
+        by_stratum: Dict[str, List[Dict[str, Any]]] = {}
+        for summary in dialogue_summaries:
+            stratum = summary.target_tier or summary.model or "default"
+            bucket = by_stratum.setdefault(stratum, [])
+            for turn in summary.turns:
+                bucket.append(
+                    {
+                        "scenario_id": summary.scenario_id,
+                        "turn_number": turn.turn_number,
+                        "prompt_condition": summary.prompt_condition,
+                        "learner_utterance": turn.learner_utterance,
+                        "tutor_utterance": turn.tutor_utterance,
+                        "human_telling_verified": "",
+                        "human_icap_verified": "",
+                        "human_wineburg_sourcing": "",
+                        "human_wineburg_context": "",
+                        "human_wineburg_corrob": "",
+                        "human_notes": "",
+                    }
+                )
+        strata = sorted(by_stratum.keys())
+        selected_turns: List[Dict[str, Any]] = []
+        if strata:
+            per_stratum = max(1, subsample_n // len(strata))
+            leftovers: List[Dict[str, Any]] = []
+            for st in strata:
+                pool = list(by_stratum[st])
+                rng.shuffle(pool)
+                take = min(per_stratum, len(pool))
+                selected_turns.extend(pool[:take])
+                leftovers.extend(pool[take:])
+            if len(selected_turns) < subsample_n and leftovers:
+                rng.shuffle(leftovers)
+                selected_turns.extend(leftovers[: subsample_n - len(selected_turns)])
+            selected_turns = selected_turns[:subsample_n]
+            rng.shuffle(selected_turns)
+        for idx, row in enumerate(selected_turns, start=1):
+            row["calibration_id"] = f"CAL-{idx:03d}"
+
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in selected_turns:
+                writer.writerow(row)
+        return p
 
     fieldnames = [
         "scenario_id",
@@ -726,7 +812,6 @@ def export_human_calibration_sheet(
 
     # Stratified blind subsampling if count exceeds target
     if len(all_turns) > subsample_n:
-        rng = random.Random(seed)
         selected_turns = rng.sample(all_turns, subsample_n)
     else:
         selected_turns = all_turns
@@ -1010,6 +1095,7 @@ class EvaluationSuiteRunner:
             item_id=item.item_id,
             dataset_name=item.dataset_name,
             ocr_condition=condition,
+            language=item.language,
             faithfulness=float(judge_metrics.get("faithfulness", 0.0)),
             context_precision=float(judge_metrics.get("context_precision", 0.0)),
             context_recall=float(judge_metrics.get("context_recall", 0.0)),

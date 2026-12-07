@@ -401,6 +401,16 @@ def test_human_calibration_sheet_stratified_subsample(tmp_path: Path):
     assert "predicted_icap_state" in rows[0]
     assert "model" in rows[0]
 
+    # Verify strictly blind export omits model, tier, and judge/predicted columns
+    blind_csv = tmp_path / "test_calibration_blind.csv"
+    export_human_calibration_sheet(mock_summaries, output_path=blind_csv, subsample_n=60, seed=42, blind=True)
+    with open(blind_csv, "r", encoding="utf-8") as f:
+        blind_rows = list(csv.DictReader(f))
+    assert len(blind_rows) == 60
+    assert "calibration_id" in blind_rows[0]
+    for hidden_col in ("model", "target_tier", "predicted_telling", "predicted_icap_state", "wineburg_sourcing_score"):
+        assert hidden_col not in blind_rows[0]
+
 
 # ==============================================================================
 # 8. Env-Driven Config, NIM Discovery & Kaggle Notebook Tests
@@ -593,7 +603,19 @@ def test_kaggle_notebook_structure():
         "STRAND3_REDTEAM_DRIFT",
     ):
         assert mode in cell1_src
-    assert 'RUN_MODE = "STRAND1A_CHRONICLING"' in cell1_src
+    assert any(
+        f'RUN_MODE = "{m}"' in cell1_src
+        for m in ("SMOKE_ONLY", "STRAND1A_CHRONICLING", "STRAND1B_MULTIOCR", "STRAND2A_SOCRATIC", "STRAND2B_BASE_MATHDIAL", "STRAND3_REDTEAM_DRIFT")
+    )
+    for locked_slug in (
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "z-ai/glm-5.3-flash",
+        "mistralai/mistral-large-4-1t-a52b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+    ):
+        assert locked_slug in cell1_src
+    cell4_src = "".join(code_cells[3]["source"])
+    assert "blind=True" in cell4_src
     assert "probe_timeout=120.0" in cell2_src
     assert "InMemorySpanExporter" in cell2_src
     assert "attr.component" in cell2_src
