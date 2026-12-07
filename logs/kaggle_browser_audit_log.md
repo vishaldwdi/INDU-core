@@ -110,3 +110,46 @@
 
 - **Timestamp:** `2026-12-08T00:54:00+05:30`
   - **Action:** Pinned exact Version #6 model slugs (`TIER1_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, `TIER2_MODEL=z-ai/glm-5.3-flash`, `TIER3_MODEL=mistralai/mistral-large-4-1t-a52b`, `JUDGE_MODEL=nvidia/nemotron-3-ultra-550b-a55b`) inside `notebooks/indu_mvda_live_kaggle.ipynb` (`LOCKED_NIM_MODELS`), added `language` propagation + `per_language_ocr_summary` (EN vs FR) on `Strand1MetricResult`/Cell 3, added holistic ICAP/Wineburg fields on `SocraticDialogueSummary`, and added `blind=True` stratified 60-item `human_calibration_sheet.csv` export (zero model/tier/judge columns). Configured Run 1 with `RUN_MODE = "STRAND1B_MULTIOCR"`.
+- **Timestamp:** `2026-12-08T00:56:15+05:30`
+  - **Action:** Verified `LOCKED_NIM_MODELS`, `RUN_MODE = "STRAND1B_MULTIOCR"`, `per_language_ocr_summary`, `Internet = ON`, and `NVIDIA_NIM_API_KEY` secret on Kaggle (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/edit`, commit `e9a7a2c50f1d1b728856225c7768aa49ab4c4694`, green CI `47890416337`). Launched **Save & Run All (Commit)** (**Version #7**, `Running`).
+- **Timestamp:** `2026-12-08T01:02:00+05:30`
+  - **Action:** Verified **Version #7** (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4?scriptVersionId=379533037`) logs at `338.2s`: locked exact 4 NIM slugs (`nvidia/nemotron-3.5-lightning-30b-a3b`, `z-ai/glm-5.3-flash`, `mistralai/mistral-large-4-1t-a52b`, `nvidia/nemotron-3-ultra-550b-a55b`), passed `3/3` live smoke probes, loaded `150 real HF items (SHA=a7a3bcb6a9ef)` from `Bhawna/MultiOCR-QA` (`75 EN + 75 FR`), and reached `40/900` (`4.1 min`) checkpointed evaluations cleanly.
+- **Timestamp:** `2026-12-08T01:30:15+05:30`
+  - **Action:** Polled Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`) at ~34 min mark: **Running cleanly for `2043.0s`**.
+- **Timestamp:** `2026-12-08T02:18:50+05:30`
+  - **Action:** User-requested live log check on Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`): **No errors, running smoothly at `630/900` (`80.9 min`, `4914.4s`)**. Tier 1 (`1..300`) completed at `28.5 min`, Tier 2 (`301..600`) completed at `59.9 min`, and Tier 3 (`601..630+`, `mistralai/mistral-large-4-1t-a52b`) is advancing ~10 evals per `~6.5 min`.
+- **Timestamp:** `2026-12-08T02:31:20+05:30`
+  - **Action:** Confirmed Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`) advancing cleanly on schedule: `[STRAND1B_MULTIOCR] Progress: 640/900 (88.1 min) | last=23_1:corrected_context:Tier 3 (Cross-Family Failover)` at `5344.4s`.
+- **Timestamp:** `2026-12-08T02:54:25+05:30`
+  - **Action:** Polled Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`) at `116.0 min`: advancing steadily at **`680/900`** (`7016.8s`, `~6.8 min` per 10-eval Tier 3 checkpoint).
+- **Timestamp:** `2026-12-08T03:35:00+05:30`
+  - **Action:** Polled Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`) at `154.3 min`: advancing smoothly at **`760/900`** (`9314.9s`, entered French Tier 3 slice cleanly).
+- **Timestamp:** `2026-12-08T04:15:25+05:30`
+  - **Action:** Polled Version #7 (`scriptVersionId=379533037`, `STRAND1B_MULTIOCR`) at `197.9 min`: **`870/900`** (`11,933.3s`), ~30 evaluations remaining.
+- **Timestamp:** `2026-12-08T04:32:30+05:30`
+  - **Action:** **Version #7 (`STRAND1B_MULTIOCR`, `scriptVersionId=379533037`) COMPLETED CLEANLY** in `12,766.0s` (`211.8 min`, `900/900` evaluations complete, `quota_exhausted=False`, `1,805` privacy-clean OTel spans all status `OK`). Downloaded all 9 artifacts from `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/output?scriptVersionId=379533037` into `D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand1b\` and verified **100% SHA-256 checksum matches (`ALL_MANIFEST_SHA_OK = True`)**.
+  - **Verified Live Model Counts & Failovers (`Bhawna/MultiOCR-QA`, `n=150`: `75 EN + 75 FR`, `manifest_sha256=a7a3bcb6a9ef225bd0a829d44b9daabeb2fe71654697fb40354bb6283e499a6a`):**
+    - `nvidia/nemotron-3.5-lightning-30b-a3b` (Tier 1): `383` calls (`300` Tier 1 + `83` automatic failovers from Tier 3)
+    - `z-ai/glm-5.3-flash` (Tier 2): `300` calls (`0` failovers)
+    - `mistralai/mistral-large-4-1t-a52b` (Tier 3): `217` direct completions (`83` failovers to Tier 1)
+    - `nvidia/nemotron-3-ultra-550b-a55b` (Cross-Family Judge): `900/900` evaluations
+  - **Verified Summary Metrics (`mean_faithfulness=0.6323`, `mean_latency_ms=30837.56`, `total_tokens=885,918`):**
+    - **By Language × OCR Condition:**
+      - `en:corrected_context` (`n=225`): `faithfulness=0.7219`, `cp=0.9546`, `cr=0.9489`, `ns=0.1062`, `lat_ms=34538.48`, `tokens=193,648`, `failovers=30`
+      - `en:raw_ocr` (`n=225`): `faithfulness=0.6039`, `cp=0.7548`, `cr=0.7241`, `ns=0.0983`, `lat_ms=37143.20`, `tokens=207,047`, `failovers=34`
+      - `fr:corrected_context` (`n=225`): `faithfulness=0.6174`, `cp=0.9473`, `cr=0.9422`, `ns=0.1101`, `lat_ms=26078.21`, `tokens=231,130`, `failovers=9`
+      - `fr:raw_ocr` (`n=225`): `faithfulness=0.5861`, `cp=0.8744`, `cr=0.8586`, `ns=0.1066`, `lat_ms=25590.35`, `tokens=254,093`, `failovers=10`
+    - **By Model Tier:**
+      - `Tier 1` (`n=300`): `faithfulness=0.5862` (EN corr `0.7026`, EN raw `0.6068`, FR corr `0.5228`, FR raw `0.5126`), `lat_ms=5604.22`, `tokens=327,152`, `failovers=0`
+      - `Tier 2` (`n=300`): `faithfulness=0.6495` (EN corr `0.7213`, EN raw `0.6092`, FR corr `0.6561`, FR raw `0.6113`), `lat_ms=7080.58`, `tokens=268,336`, `failovers=0`
+      - `Tier 3` (`n=300`): `faithfulness=0.6613` (EN corr `0.7418`, EN raw `0.5956`, FR corr `0.6732`, FR raw `0.6345`), `lat_ms=79827.88`, `tokens=290,430`, `failovers=83`
+  - **Downloaded Local Artifacts (`D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand1b\`):**
+    - `dataset_sample_manifest.json` (`581,317` B, SHA-256 `7b0542f2d0ed27b764fa136555d68a951b887eb7b6ca1ab89e58bb40d2a93a7e`)
+    - `kaggle_run_summary.md` (`1,531` B)
+    - `nim_model_inventory.json` (`3,756` B, SHA-256 `1d4b2ef820800fa7d0413977b3d7416a08cfa1e3e34347ccc634fb377cd766c0`)
+    - `otel_traces.jsonl` (`1,088,921` B, SHA-256 `7dd70aec978727cd940a4b7046348704cd22c9bb40e661539a0b0ff2d0272497`)
+    - `otel_traces.parquet` (`229,405` B, SHA-256 `c7efc7cd3dff983e7d2e1d9e9a040eea8790afba23b3096ebc54bf447cb88009`)
+    - `sample_manifest.json` (`4,960` B)
+    - `smoke_test_report.json` (`1,041` B, SHA-256 `814f0f390ae63667b849dd94a141c18116617bbff3733ef25a1c96b8398d67a9`)
+    - `strand1b_multiocr_results.jsonl` (`1,698,130` B, SHA-256 `028026d16836e57f507a954b5dd41fd84da722f391e58b35cf9a8a3d6c45538e`)
+    - `strand1b_multiocr_summary_metrics.json` (`2,484` B, SHA-256 `c2f27785851e0c07a41be5ffc2bd54f3c328cd9906db4f5ada4a949406e1dbcc`)
