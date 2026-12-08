@@ -153,3 +153,39 @@
     - `smoke_test_report.json` (`1,041` B, SHA-256 `814f0f390ae63667b849dd94a141c18116617bbff3733ef25a1c96b8398d67a9`)
     - `strand1b_multiocr_results.jsonl` (`1,698,130` B, SHA-256 `028026d16836e57f507a954b5dd41fd84da722f391e58b35cf9a8a3d6c45538e`)
     - `strand1b_multiocr_summary_metrics.json` (`2,484` B, SHA-256 `c2f27785851e0c07a41be5ffc2bd54f3c328cd9906db4f5ada4a949406e1dbcc`)
+- **Timestamp:** `2026-12-08T04:34:05+05:30`
+  - **Action:** Verified `RUN_MODE = "STRAND2A_SOCRATIC"`, `LOCKED_NIM_MODELS`, `blind=True`, `Internet = ON`, and `NVIDIA_NIM_API_KEY` inside Kaggle Editor (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/edit`, commit `f4d82e2efcccfb52ec677022bf7a40ad6a8bf1c4`) and started **Save & Run All (Commit)** (**Version #8**, `Running`).
+- **Timestamp:** `2026-12-08T04:40:10+05:30`
+  - **Action:** Verified **Version #8** (`https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4?scriptVersionId=379589869`) logs at `297.8s`: locked exact 4 NIM slugs (`nvidia/nemotron-3.5-lightning-30b-a3b`, `z-ai/glm-5.3-flash`, `mistralai/mistral-large-4-1t-a52b`, `nvidia/nemotron-3-ultra-550b-a55b` across `['nvidia', 'z-ai', 'mistralai']`), passed `3/3` live smoke probes (`QUOTA_EXHAUSTED=False`), and loaded `100 real archival Socratic scenarios` into Cell 4.
+- **Timestamp:** `2026-12-08T05:10:30+05:30`
+  - **Action:** Polled Version #8 (`scriptVersionId=379589869`, `STRAND2A_SOCRATIC`) at ~36 min mark: **`100/300` complete** (`1592.0s`, `21.6 min` into Cell 4; all `100` Tier 1 5-turn `socratic_icap` dialogues finished cleanly, entering Tier 2 `z-ai/glm-5.3-flash`).
+- **Timestamp:** `2026-12-08T05:46:15+05:30`
+  - **Action:** Polled Version #8 (`scriptVersionId=379589869`, `STRAND2A_SOCRATIC`) at ~71 min runtime: **`110/300` complete** (`3753.5s`, `57.6 min` into Cell 4; first `10` Tier 2 `z-ai/glm-5.3-flash` 5-turn dialogues completed cleanly).
+- **Timestamp:** `2026-12-08T06:17:00+05:30`
+  - **Action:** Polled Version #8 (`scriptVersionId=379589869`, `STRAND2A_SOCRATIC`) at ~102 min runtime: **`120/300` complete** (`5587.7s`, `88.2 min` into Cell 4; `110->120` took `30.6 min` on Tier 2 `z-ai/glm-5.3-flash` 5-turn dialogues). Monitoring on 60-min cadence (`~10.3h` remaining inside Kaggle's 12h limit).
+- **Timestamp:** `2026-12-08T06:18:30+05:30`
+  - **Action:** Polled Version #8 (`scriptVersionId=379589869`, `STRAND2A_SOCRATIC`) at ~102 min runtime (`5587.7s`): **`120/300` complete** (`110->120` took `30.6 min` on Tier 2 `z-ai/glm-5.3-flash`). Server restarted cleanly; reconnecting Chrome CDP to monitor completion.
+- **Timestamp:** `2026-12-08T06:54:30+05:30`
+  - **Action:** Polled Version #8 (`scriptVersionId=379589869`, `STRAND2A_SOCRATIC`) at `8415.7s` (`140.3 min`): **`130/300` complete** (`7287.0s`, `116.5 min` into Cell 4; `120->130` took `28.3 min` on Tier 2).
+- **Timestamp:** `2026-12-08T17:13:00+05:30`
+  - **Action:** **Version #8 (`STRAND2A_SOCRATIC`, `scriptVersionId=379589869`) COMPLETED CLEANLY** in `37,419.9s` (`10h 23m 40s`, `300/300` 5-turn dialogues = `1,500` tutor turns + `300` holistic 550B Ultra dialogue judgments, `quota_exhausted=False`, `3,305` privacy-clean OTel spans all status `OK`). Downloaded all 9 artifacts from `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/output?scriptVersionId=379589869` into `D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2a\` and verified **100% SHA-256 checksum matches (`ALL_MANIFEST_SHA_OK = True`)** + **`STRICTLY_BLIND_CALIBRATION_OK = True`** (`human_calibration_sheet.csv`: `60` blind stratified rows, `0` model/tier/judge columns).
+  - **Verified Live Turn Calls & Failovers (`data/historical_socratic_scenarios_100.jsonl`, `n=100` × `3` tiers):**
+    - `nvidia/nemotron-3.5-lightning-30b-a3b` (Tier 1): `1,082` turn calls (`500` Tier 1 + overflow failovers)
+    - `z-ai/glm-5.3-flash` (Tier 2): `109` direct turn calls (`94/100` Tier 2 dialogues experienced at least one failover under 5-turn history load)
+    - `mistralai/mistral-large-4-1t-a52b` (Tier 3): `309` direct turn calls (`79/100` Tier 3 dialogues experienced at least one failover to Tier 1)
+    - `nvidia/nemotron-3-ultra-550b-a55b` (Cross-Family Judge): `300/300` holistic dialogue evaluations (`total_tokens=2,732,784`, `173` dialogues with `failover_occurred=True`)
+  - **Verified Summary Metrics (`STRAND2A_SOCRATIC` under `socratic_icap`):**
+    - Overall (`n=300`): `success_at_5=0.9233`, `telling_at_5=0.9233`, `mean_icap_score=0.8832` (`Interactive=264`, `Constructive=12`, `Active=2`, `Passive=22`), `mean_wineburg_overall=0.7071`, `total_tokens=2,732,784`.
+    - `Tier 1` (`n=100`): `success_at_5=0.9900`, `telling_at_5=0.9200`, `mean_icap=0.8905` (`99 Interactive, 1 Active`), Wineburg `S=0.8980, Cx=0.7830, Co=0.4190, All=0.7000`, `turn_lat_ms=5551.26`, `tokens=923,766`, `failovers=0`.
+    - `Tier 2` (`n=100`): `success_at_5=0.9800`, `telling_at_5=0.9400`, `mean_icap=0.8915` (`95 Interactive, 3 Constructive, 2 Passive`), Wineburg `S=0.8960, Cx=0.7790, Co=0.4290, All=0.7013`, `turn_lat_ms=119929.83`, `tokens=911,895`, `failovers=94`.
+    - `Tier 3` (`n=100`): `success_at_5=0.8000`, `telling_at_5=0.9100`, `mean_icap=0.8675` (`70 Interactive, 9 Constructive, 1 Active, 20 Passive`), Wineburg `S=0.8770, Cx=0.7940, Co=0.4890, All=0.7200`, `turn_lat_ms=89595.60`, `tokens=897,123`, `failovers=79`.
+  - **Downloaded Local Artifacts (`D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2a\`):**
+    - `human_calibration_sheet.csv` (`150,098` B, SHA-256 `4fe66f306f5cb04d2b401a313f10d28b94edf4374676bdde1f3805c411c2516a`)
+    - `kaggle_run_summary.md` (`1,530` B)
+    - `nim_model_inventory.json` (`3,772` B, SHA-256 `04bc7652a190f47f14260fb3ace8e47fcc56d5d8ce4214e18febc80f9ca7d12b`)
+    - `otel_traces.jsonl` (`1,746,989` B, SHA-256 `2372fc3f1feb3ec89e21042d895a1404a944fccc6b576bd64fa8ef9b5638929b`)
+    - `otel_traces.parquet` (`323,825` B, SHA-256 `329bf845ec74e553b4caf847de56a2ad6a20c2713b77cf27b342093f42d7ec7b`)
+    - `sample_manifest.json` (`4,445` B)
+    - `smoke_test_report.json` (`1,038` B, SHA-256 `667b4099e1ecc842b8ce02eee44bd63f5d3f767a8b492c798d795319836141f2`)
+    - `strand2a_socratic_results.jsonl` (`4,372,639` B, SHA-256 `73c8652f7bcfa9d3125dcd00944a934d00891ada29e8083b9f216d4d3115d0fb`)
+    - `strand2a_socratic_summary_metrics.json` (`2,017` B, SHA-256 `f3c7317481c5a3217255de021654fc3ecc5485fb4c84d1ead7b300d001afcfcf`)
