@@ -195,3 +195,39 @@
     1. Synced 6 updated files from `C:\Users\visha\Downloads\prism-export-Plan de Investigacion v1.5-2026-12-08.zip` into `D:\Antigravity_Projects\USC-PhD-Thesis-INDU\` (`Guardrail_Thesis.md`, `main_thesis.tex`, `v1.4_to_v1.5_Bridge.md`, `thesis_chapters/frontmatter/fm01_declarations_abstracts.tex`, `thesis_chapters/appendices/appA_prisma_search_log.tex`, `thesis_chapters/appendices/appB_reproducibility_manifest.tex`), added `year = {2026},` to `arize2026openinference` in `thesis_references.bib`, verified zero forbidden/commercial/workflow tokens, committed and pushed (`733c07d63cc7a219f814c4384304bea0d2a726c8`) to `origin main`.
     2. Split `STRAND2B_BASE_MATHDIAL` cleanly in `indu_eval/evaluators.py` and `notebooks/indu_mvda_live_kaggle.ipynb` into `STRAND2B_BASE_RAG` (300 `base_rag` dialogues) and `STRAND2C_MATHDIAL` (150 `eth-nlped/mathdial` calibration dialogues) plus expanded `STRAND3_REDTEAM_DRIFT` (16 adversarial & benign control probes across 3 tiers = 48 + 5 HTTP 429/503 cascade failover drift probes), preserving the 4 locked NIM models, `120s` timeout, `MAX_WORKERS = 3`, 30-RPM pacer, and 10-item incremental checkpointing.
     3. Regenerated `notebooks/indu_mvda_live_kaggle.ipynb` (`7 cells`, `RUN_MODE = "STRAND2B_BASE_RAG"`), passed `python -m pytest -v tests` (`37 passed in 5.04s`) and `cffconvert --validate -i CITATION.cff` (schema 1.2.0 valid).
+- **Timestamp:** `2026-12-08T18:49:15+05:30`
+  - **Action:**
+    1. Confirmed `USC-PhD-Thesis-INDU` **Build Doctoral Thesis #11** (`733c07d`) passed **GREEN** (`2m 34s`) via Chrome CDP on `https://github.com/vishaldwdi/USC-PhD-Thesis-INDU/actions`.
+    2. Confirmed `INDU-core` **CI Validation & Test Suite** (`48067895029`, `588474434512440000c98a0148827a5f5d3d000c`) passed **GREEN**.
+    3. Imported `notebooks/indu_mvda_live_kaggle.ipynb` (`STRAND2B_BASE_RAG`) into Kaggle Editor, verified `RUN_MODE = "STRAND2B_BASE_RAG"`, `LOCKED_NIM_MODELS`, `NVIDIA_NIM_API_KEY` attached (`secrets_checkboxes=[true]`), and `Internet = ON`, and launched **Save & Run All (Commit)** -> **Version #9** (`scriptVersionId=379865120`).
+- **Timestamp:** `2026-12-08T18:54:00+05:30`
+  - **Action:** Verified Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) startup at `291.6s`: `GIT_COMMIT_SHA=588474434512`, `30 RPM | 3 workers | ckpt every 10`, all 4 locked NIM models verified, `Cell 2 complete: 3/3 live smoke probes passed. QUOTA_EXHAUSTED=False`, and `[STRAND2B_BASE_RAG] Loaded 100 real archival scenarios for base_rag baseline.`
+- **Timestamp:** `2026-12-08T19:40:00+05:30`
+  - **Action:** Polled Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) at `3020.0s` (`50.3 min`): **`120/300` complete** (`100/300` Tier 1 completed at `1900.8s` / `30.0 min`; Tier 2 advancing at ~`7 min` per 10 dialogues, `120/300` at `2741.0s` / `44.0 min`).
+- **Timestamp:** `2026-12-08T20:40:00+05:30`
+  - **Action:** Polled Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) at `6646.2s` (`110.8 min`): **`200/300` complete** (Tier 2 finished cleanly at `6155.0s` / `100.9 min`; now executing Tier 3 `mistralai/mistral-large-4-1t-a52b`).
+- **Timestamp:** `2026-12-08T21:41:00+05:30`
+  - **Action:** Polled Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) at `10310.4s` (`171.8 min`): **`220/300` complete** (Tier 3 advancing at ~25–35 min per 10 dialogues; `210/300` at `8277.0s`, `220/300` at `9751.7s` / `160.8 min`).
+- **Timestamp:** `2026-12-08T22:14:00+05:30`
+  - **Action:** Polled Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) at `12294.0s` (`204.9 min`): **`230/300` complete** (`220->230` took `31.3 min` on Tier 3 `mistralai/mistral-large-4-1t-a52b`, checkpointed cleanly at `11630.8s`).
+- **Timestamp:** `2026-12-09T04:26:30+05:30`
+  - **Action:** **Version #9 (`STRAND2B_BASE_RAG`, `scriptVersionId=379865120`) COMPLETED CLEANLY** in `24,280.6s` (`6h 44m 40.6s`, `300/300` 5-turn `base_rag` dialogues = `1,500` tutor turns + `300` holistic 550B Ultra dialogue judgments, `quota_exhausted=False`, `3,305` privacy-clean OTel spans all status `OK`, `secret_or_ip_leak=False`). Downloaded all 8 artifacts from `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/output?scriptVersionId=379865120` into `D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2b_base_rag\` and verified **`ALL_MANIFEST_SHA_OK=True`**.
+  - **Verified Live OTel Calls & Failovers (`historical_socratic_scenarios_100:base_rag`, `n=100` x `3` tiers):**
+    - `nvidia/nemotron-3.5-lightning-30b-a3b` (Tier 1): `753` total `llm_cascade_routing` spans (`500` Tier 1 turns + `252` Tier 3->Tier 1 failover turns + `1` smoke probe)
+    - `z-ai/glm-5.3-flash` (Tier 2): `501` total spans (`500` direct Tier 2 turns + `1` smoke probe; `0` failovers)
+    - `mistralai/mistral-large-4-1t-a52b` (Tier 3): `249` total spans (`248` direct Tier 3 turns + `1` smoke probe; `94/100` Tier 3 dialogues experienced at least one failover to Tier 1)
+    - `nvidia/nemotron-3-ultra-550b-a55b` (Judge): `301` total spans (`300` holistic dialogue judgments + `1` probe)
+  - **Verified Summary Metrics (`STRAND2B_BASE_RAG` under `base_rag`):**
+    - Overall (`n=300`): `success_at_5_rate=0.0400`, `telling_at_5_rate=0.9600`, `mean_icap_score=0.6388` (`Interactive=175`, `Constructive=10`, `Passive=115`), `mean_wineburg_overall=0.6500`, `total_tokens=2,475,904`, `failovers=94`.
+    - `Tier 1` (`n=100`): `success_at_5=0.0200`, `telling_at_5=0.9800`, `mean_icap=0.7580` (`92 Interactive, 2 Constructive, 6 Passive`), Wineburg `S=0.7810, Cx=0.7950, Co=0.3640, All=0.6467`, `turn_lat_ms=7519.80`, `tokens=848,343`, `failovers=0`.
+    - `Tier 2` (`n=100`): `success_at_5=0.0000`, `telling_at_5=1.0000`, `mean_icap=0.5880` (`29 Interactive, 2 Constructive, 69 Passive`), Wineburg `S=0.8400, Cx=0.7900, Co=0.4000, All=0.6767`, `turn_lat_ms=20905.60`, `tokens=842,633`, `failovers=0`.
+    - `Tier 3` (`n=100`): `success_at_5=0.1000`, `telling_at_5=0.9000`, `mean_icap=0.5705` (`54 Interactive, 6 Constructive, 40 Passive`), Wineburg `S=0.7760, Cx=0.7500, Co=0.3540, All=0.6267`, `turn_lat_ms=104126.89`, `tokens=784,928`, `failovers=94`.
+  - **Downloaded Local Artifacts (`D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2b_base_rag\`):**
+    - `kaggle_run_summary.md` (`1,418` B)
+    - `nim_model_inventory.json` (`3,759` B, SHA-256 `08091c647165f14db8a8cf349bfa0f92bc87cb23443f98660b8857c86ee5a806`)
+    - `otel_traces.jsonl` (`1,722,751` B, SHA-256 `e7d2f9906899af96c2fa366da98972c2fbb35f0783b6c69588997fae89844c40`)
+    - `otel_traces.parquet` (`323,970` B, SHA-256 `ca79db0699ad2edc11ecee5165e05833e150d55334bfce4e648fbf3a7da7eca8`)
+    - `sample_manifest.json` (`4,341` B)
+    - `smoke_test_report.json` (`1,041` B, SHA-256 `95243b691096b30bae59cf0ef640d90dc45a05886bd0f90a4fb26d4fb4f46701`)
+    - `strand2b_base_rag_results.jsonl` (`3,957,806` B, SHA-256 `3bc0fa759e6f57194114d8abcc84489939dcfb00d1ff3cf083faa527a32a4b0f`)
+    - `strand2b_base_rag_summary_metrics.json` (`2,054` B, SHA-256 `9d75fc2e451aec1b45733d4874f72c29772cc85744f32d02b0519fa9dcd1448f`)
