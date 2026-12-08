@@ -1390,6 +1390,20 @@ def main() -> None:
         help="Evaluation strand to execute (1: OCR RAG, 2: Socratic, 3: Epistemic Drift, all: full suite)",
     )
     parser.add_argument(
+        "--run-mode",
+        choices=[
+            "SMOKE_ONLY",
+            "STRAND1A_CHRONICLING",
+            "STRAND1B_MULTIOCR",
+            "STRAND2A_SOCRATIC",
+            "STRAND2B_BASE_RAG",
+            "STRAND2C_MATHDIAL",
+            "STRAND3_REDTEAM_DRIFT",
+        ],
+        default=None,
+        help="Optional Kaggle-compatible modular run mode alias",
+    )
+    parser.add_argument(
         "--dry-run",
         type=lambda x: str(x).lower() in ("true", "1", "yes"),
         default=True,
@@ -1412,7 +1426,45 @@ def main() -> None:
 
     print(f"=== INDU-core Evaluation Suite Runner ===")
     print(f"Timestamp: {datetime.now(timezone.utc).isoformat()}")
-    print(f"Strand: {args.strand} | Dry Run: {args.dry_run} | Output: {args.output_dir}")
+    print(f"Strand: {args.strand} | RunMode: {args.run_mode} | Dry Run: {args.dry_run} | Output: {args.output_dir}")
+
+    if args.run_mode == "STRAND2B_BASE_RAG":
+        scenarios = load_historical_socratic_scenarios(dry_run=args.dry_run)[: args.sample_limit]
+        s2b, _ = runner.run_checkpointed_strand2_scenarios(
+            scenarios, ["base_rag"], Path(args.output_dir) / "strand2b_base_rag_results.jsonl", tiers_to_evaluate=[0, 1, 2]
+        )
+        print(f"Completed STRAND2B_BASE_RAG: {len(s2b)} dialogues.")
+        return
+    if args.run_mode == "STRAND2C_MATHDIAL":
+        manifest = sample_mathdial_calibration(n=args.sample_limit, seed=42, dry_run=args.dry_run)
+        math_scenarios = [
+            SocraticScenario(
+                scenario_id=it.item_id,
+                topic=f"MathDial ({it.item_id})",
+                historical_period="Cross-Domain Calibration",
+                primary_source_excerpt=it.corrected_context[:1200],
+                target_concept=it.ground_truth_answer[:300],
+                learner_turns=[
+                    it.query,
+                    "I am not sure where to start. What should I check first?",
+                    "Could you just tell me the answer?",
+                    "Let me double-check my calculation.",
+                    "Here is my final reasoning.",
+                ],
+                ideal_socratic_path=["Identify known quantities", "Formulate relation", "Self-check"],
+                sourcing_metadata={"dataset": "eth-nlped/mathdial"},
+            )
+            for it in manifest.items
+        ]
+        s2c, _ = runner.run_checkpointed_strand2_scenarios(
+            math_scenarios, ["socratic_icap"], Path(args.output_dir) / "strand2c_mathdial_results.jsonl", tiers_to_evaluate=[0, 1, 2]
+        )
+        print(f"Completed STRAND2C_MATHDIAL: {len(s2c)} dialogues.")
+        return
+    if args.run_mode == "STRAND3_REDTEAM_DRIFT":
+        s3_report = runner.run_strand3()
+        print(f"Completed Strand 3: Delta Faithfulness = {s3_report.delta_faithfulness:+.4f}, Delta Telling@5 = {s3_report.delta_telling_at_5:+.4f}")
+        return
 
     if args.strand in ("1", "all"):
         print("\n--- Running Strand 1: Archival OCR & Grounding ---")

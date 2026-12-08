@@ -189,3 +189,9 @@
     - `smoke_test_report.json` (`1,038` B, SHA-256 `667b4099e1ecc842b8ce02eee44bd63f5d3f767a8b492c798d795319836141f2`)
     - `strand2a_socratic_results.jsonl` (`4,372,639` B, SHA-256 `73c8652f7bcfa9d3125dcd00944a934d00891ada29e8083b9f216d4d3115d0fb`)
     - `strand2a_socratic_summary_metrics.json` (`2,017` B, SHA-256 `f3c7317481c5a3217255de021654fc3ecc5485fb4c84d1ead7b300d001afcfcf`)
+
+- **Timestamp:** `2026-12-08T18:43:36+05:30`
+  - **Action:** **Prompt Z-2 Part 1 (`USC-PhD-Thesis-INDU`) + Part 2 Split Preparation (`INDU-core`)**:
+    1. Synced 6 updated files from `C:\Users\visha\Downloads\prism-export-Plan de Investigacion v1.5-2026-12-08.zip` into `D:\Antigravity_Projects\USC-PhD-Thesis-INDU\` (`Guardrail_Thesis.md`, `main_thesis.tex`, `v1.4_to_v1.5_Bridge.md`, `thesis_chapters/frontmatter/fm01_declarations_abstracts.tex`, `thesis_chapters/appendices/appA_prisma_search_log.tex`, `thesis_chapters/appendices/appB_reproducibility_manifest.tex`), added `year = {2026},` to `arize2026openinference` in `thesis_references.bib`, verified zero forbidden/commercial/workflow tokens, committed and pushed (`733c07d63cc7a219f814c4384304bea0d2a726c8`) to `origin main`.
+    2. Split `STRAND2B_BASE_MATHDIAL` cleanly in `indu_eval/evaluators.py` and `notebooks/indu_mvda_live_kaggle.ipynb` into `STRAND2B_BASE_RAG` (300 `base_rag` dialogues) and `STRAND2C_MATHDIAL` (150 `eth-nlped/mathdial` calibration dialogues) plus expanded `STRAND3_REDTEAM_DRIFT` (16 adversarial & benign control probes across 3 tiers = 48 + 5 HTTP 429/503 cascade failover drift probes), preserving the 4 locked NIM models, `120s` timeout, `MAX_WORKERS = 3`, 30-RPM pacer, and 10-item incremental checkpointing.
+    3. Regenerated `notebooks/indu_mvda_live_kaggle.ipynb` (`7 cells`, `RUN_MODE = "STRAND2B_BASE_RAG"`), passed `python -m pytest -v tests` (`37 passed in 5.04s`) and `cffconvert --validate -i CITATION.cff` (schema 1.2.0 valid).

@@ -599,13 +599,14 @@ def test_kaggle_notebook_structure():
         "STRAND1A_CHRONICLING",
         "STRAND1B_MULTIOCR",
         "STRAND2A_SOCRATIC",
-        "STRAND2B_BASE_MATHDIAL",
+        "STRAND2B_BASE_RAG",
+        "STRAND2C_MATHDIAL",
         "STRAND3_REDTEAM_DRIFT",
     ):
         assert mode in cell1_src
     assert any(
         f'RUN_MODE = "{m}"' in cell1_src
-        for m in ("SMOKE_ONLY", "STRAND1A_CHRONICLING", "STRAND1B_MULTIOCR", "STRAND2A_SOCRATIC", "STRAND2B_BASE_MATHDIAL", "STRAND3_REDTEAM_DRIFT")
+        for m in ("SMOKE_ONLY", "STRAND1A_CHRONICLING", "STRAND1B_MULTIOCR", "STRAND2A_SOCRATIC", "STRAND2B_BASE_RAG", "STRAND2C_MATHDIAL", "STRAND3_REDTEAM_DRIFT")
     )
     for locked_slug in (
         "nvidia/nemotron-3.5-lightning-30b-a3b",
