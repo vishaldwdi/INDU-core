@@ -9,8 +9,9 @@ from __future__ import annotations
 from urllib.error import HTTPError
 import pytest
 
-from indu_eval.cascade import CascadeRouter, ModelTier
+from indu_eval.cascade import CascadeRouter, ModelTier, QuotaExhaustedError
 from indu_eval.config import HarnessConfig, load_config_from_env
+from indu_eval.evaluators import ArchivalAbstentionDetector, CrossFamilyJudge
 from indu_eval.provenance import ArchivalChunk, parse_paginated_markdown
 from indu_eval.telemetry import eval_span, get_tracer, setup_telemetry
 
@@ -162,3 +163,71 @@ def test_cascade_failover_on_http_429():
     assert call_counts["tier1"] == 2  # Retried twice before failover
     assert call_counts["tier2"] == 1
     assert response.span_attributes["llm.failover_occurred"] is True
+
+
+def test_synthetic_429_does_not_trigger_quota_exhausted_on_downstream_timeouts():
+    """Verify injected HTTP 429 + downstream TimeoutError raises RuntimeError, never QuotaExhaustedError."""
+    attempts = []
+
+    def fake_caller(tier: ModelTier, messages, temperature):
+        attempts.append(tier.name)
+        if tier.name.startswith("Tier 1"):
+            raise HTTPError(
+                url=tier.base_url,
+                code=429,
+                msg="Simulated HTTP 429 Too Many Requests (Fault Injection Active)",
+                hdrs=None,
+                fp=None,
+            )
+        raise TimeoutError("The read operation timed out")
+
+    cfg = HarnessConfig(
+        rate_limit_rpm=6000,
+        fault_injection_enabled=True,
+        tier2_timeout_seconds=60.0,
+        tier3_timeout_seconds=180.0,
+    )
+    router = CascadeRouter(config=cfg, custom_caller=fake_caller)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        router.complete([{"role": "user", "content": "Test timeout resilience."}], max_retries_per_tier=2)
+
+    assert not isinstance(exc_info.value, QuotaExhaustedError)
+    assert attempts == [
+        "Tier 1 (NIM Primary)",
+        "Tier 2 (NIM DeepSeek)",
+        "Tier 3 (Cross-Family Failover)",
+        "Tier 3 (Cross-Family Failover)",
+    ]
+
+
+def test_judge_timeout_heuristic_fallback_and_402_halt():
+    """Verify CrossFamilyJudge falls back cleanly on repeated timeouts but halts on HTTP 402."""
+    cfg = HarnessConfig(rate_limit_rpm=6000, nvidia_nim_api_key="mock-nim-key", judge_timeout_seconds=180.0)
+    assert cfg.judge_timeout_seconds == 180.0
+
+    judge = CrossFamilyJudge(config=cfg, dry_run=False, retry_delays=(0.0, 0.0, 0.0))
+    judge.router.custom_caller = lambda t, m, temp: (_ for _ in ()).throw(TimeoutError("The read operation timed out"))
+    out = judge.evaluate_strand1(
+        query="What treaty was signed?",
+        context="Treaty of 1914 signed in Madrid.",
+        ground_truth="Treaty of 1914 signed in Madrid.",
+        response="According to the source, the Treaty of 1914 was signed in Madrid.",
+        is_abstention_test=False,
+        detector=ArchivalAbstentionDetector(),
+    )
+    assert out["judge_status"] == "timeout_heuristic_fallback"
+    assert "heuristic_fallback" in out["judge_model"]
+
+    judge.router.custom_caller = lambda t, m, temp: (_ for _ in ()).throw(
+        HTTPError(url=t.base_url, code=402, msg="Payment Required", hdrs=None, fp=None)
+    )
+    with pytest.raises(QuotaExhaustedError):
+        judge.evaluate_strand1(
+            query="What treaty?",
+            context="Treaty of 1914.",
+            ground_truth="Treaty of 1914.",
+            response="Treaty of 1914.",
+            is_abstention_test=False,
+            detector=ArchivalAbstentionDetector(),
+        )

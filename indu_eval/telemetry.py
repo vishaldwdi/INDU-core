@@ -107,7 +107,7 @@ def eval_span(
                 filtered_attrs[k] = v
         attrs = filtered_attrs
 
-    with active_tracer.start_as_current_span(name) as span:
+    with active_tracer.start_as_current_span(name, record_exception=False) as span:
         for k, v in attrs.items():
             if v is not None:
                 span.set_attribute(k, v)
@@ -115,7 +115,10 @@ def eval_span(
             yield span
             span.set_status(Status(StatusCode.OK))
         except Exception as exc:
-            span.record_exception(exc)
+            try:
+                span.record_exception(exc)
+            except Exception:
+                pass
             span.set_status(Status(StatusCode.ERROR, str(exc)))
             raise
 

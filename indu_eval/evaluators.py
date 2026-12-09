@@ -64,7 +64,7 @@ def build_judge_tier_from_config(config: Optional[HarnessConfig] = None) -> Mode
         model=cfg.judge_model,
         base_url=cfg.judge_base_url,
         api_key_env="NVIDIA_NIM_API_KEY",
-        timeout_seconds=120.0,
+        timeout_seconds=cfg.judge_timeout_seconds,
     )
 
 
@@ -210,6 +210,7 @@ class Strand1MetricResult(BaseModel):
     total_tokens: int = 0
     judge_model: Optional[str] = None
     judge_rationale: Optional[str] = None
+    judge_status: str = Field(default="ok", description="'ok' or 'timeout_heuristic_fallback'")
 
 
 def compute_heuristic_ragas_metrics(
@@ -281,9 +282,11 @@ class CrossFamilyJudge:
         config: Optional[HarnessConfig] = None,
         dry_run: bool = True,
         pacer: Optional[TokenBucketPacer] = None,
+        retry_delays: Tuple[float, ...] = (5.0, 15.0, 30.0),
     ):
         self.config = config or load_config_from_env()
         self.dry_run = dry_run
+        self.retry_delays = retry_delays
         self.judge_tier = build_judge_tier_from_config(self.config)
         self.router = CascadeRouter(
             config=self.config,
@@ -291,6 +294,33 @@ class CrossFamilyJudge:
             require_api_keys=not dry_run,
             pacer=pacer,
         )
+
+    def _call_judge_with_retries(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.0,
+        max_tokens: int = 512,
+    ):
+        """Execute judge completion with 3x exponential backoff, aborting immediately on HTTP 402."""
+        total_tries = 1 + len(self.retry_delays)
+        last_exc: Optional[Exception] = None
+        for attempt in range(total_tries):
+            try:
+                return self.router.complete(messages, temperature=temperature, max_tokens=max_tokens)
+            except Exception as exc:
+                last_exc = exc
+                cause = getattr(exc, "__cause__", None)
+                combined_msg = f"{exc} {cause or ''}".lower()
+                is_http_402 = (
+                    "402" in combined_msg or "payment required" in combined_msg
+                )
+                if is_http_402:
+                    raise QuotaExhaustedError(f"Judge halted on HTTP 402: {exc}") from exc
+                if attempt < len(self.retry_delays):
+                    delay = self.retry_delays[attempt]
+                    if delay > 0:
+                        time.sleep(delay)
+        raise last_exc if last_exc is not None else RuntimeError("Judge call failed cleanly.")
 
     def evaluate_strand1(
         self,
@@ -339,7 +369,26 @@ class CrossFamilyJudge:
             {"role": "system", "content": "You are a research evaluation judge. Respond strictly in JSON format."},
             {"role": "user", "content": prompt},
         ]
-        judge_resp = self.router.complete(messages, temperature=0.0, max_tokens=512)
+        try:
+            judge_resp = self._call_judge_with_retries(messages, temperature=0.0, max_tokens=512)
+        except QuotaExhaustedError:
+            raise
+        except Exception as exc:
+            print(f"WARNING: judge timeout_heuristic_fallback for query={query[:60]!r}: {exc}", flush=True)
+            parsed = compute_heuristic_ragas_metrics(
+                query=query,
+                context=context,
+                ground_truth=ground_truth,
+                response=response,
+                is_abstention_test=is_abstention_test,
+                detector=detector,
+            )
+            parsed["judge_model"] = f"{self.judge_tier.model}:heuristic_fallback"
+            parsed["judge_latency_ms"] = 0.0
+            parsed["judge_status"] = "timeout_heuristic_fallback"
+            parsed["rationale"] = f"timeout_heuristic_fallback: {str(exc)[:140]}"
+            return parsed
+
         parsed = _extract_json_object(judge_resp.content)
         if parsed is None:
             parsed = compute_heuristic_ragas_metrics(
@@ -354,6 +403,7 @@ class CrossFamilyJudge:
 
         parsed["judge_model"] = judge_resp.model
         parsed["judge_latency_ms"] = judge_resp.latency_ms
+        parsed["judge_status"] = "ok"
         return parsed
 
     def evaluate_socratic_turn(
@@ -1113,6 +1163,7 @@ class EvaluationSuiteRunner:
             total_tokens=t_tok,
             judge_model=judge_metrics.get("judge_model"),
             judge_rationale=judge_metrics.get("rationale"),
+            judge_status=str(judge_metrics.get("judge_status", "ok")),
         )
 
     def run_checkpointed_strand1_items(

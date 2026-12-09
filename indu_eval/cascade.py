@@ -20,7 +20,7 @@ import os
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 import urllib.request
 
 from pydantic import BaseModel, Field
@@ -73,18 +73,21 @@ def build_tiers_from_config(config: Optional[HarnessConfig] = None) -> List[Mode
             model=cfg.tier1_model,
             base_url=cfg.nvidia_nim_base_url,
             api_key_env="NVIDIA_NIM_API_KEY",
+            timeout_seconds=cfg.tier1_timeout_seconds,
         ),
         ModelTier(
             name="Tier 2 (NIM DeepSeek)",
             model=cfg.tier2_model,
             base_url=cfg.nvidia_nim_base_url,
             api_key_env="NVIDIA_NIM_API_KEY",
+            timeout_seconds=cfg.tier2_timeout_seconds,
         ),
         ModelTier(
             name="Tier 3 (Cross-Family Failover)",
             model=cfg.tier3_model,
             base_url=cfg.tier3_base_url,
             api_key_env=cfg.tier3_api_key_env,
+            timeout_seconds=cfg.tier3_timeout_seconds,
         ),
     ]
 
@@ -192,7 +195,8 @@ class CascadeRouter:
         start_time = time.perf_counter()
         total_attempts = 0
         last_error: Optional[Exception] = None
-        saw_quota_error = False
+        saw_real_402 = False
+        real_rate_limit_tiers: set[str] = set()
 
         with eval_span("llm_cascade_routing", span_kind="LLM") as span:
             for tier_idx, tier in enumerate(self.tiers):
@@ -246,28 +250,54 @@ class CascadeRouter:
 
                     except Exception as exc:
                         last_error = exc
+                        exc_lower = str(exc).lower()
+                        is_synthetic_fault = (
+                            (self.config.fault_injection_enabled and tier.name.startswith("Tier 1") and "fault injection active" in exc_lower)
+                            or "fault injection active" in exc_lower
+                            or "chaos probe" in exc_lower
+                        )
+                        if is_synthetic_fault:
+                            # Never mark our own injected 429/503 probe as upstream quota exhaustion
+                            break
+
                         is_http_402 = (
                             isinstance(exc, HTTPError) and exc.code == 402
-                        ) or "402" in str(exc) or "payment required" in str(exc).lower()
+                        ) or "402" in exc_lower or "payment required" in exc_lower
                         is_rate_limit = (
                             isinstance(exc, HTTPError) and exc.code in (429, 503)
-                        ) or "429" in str(exc) or "503" in str(exc)
+                        ) or "429" in exc_lower or "503" in exc_lower
+                        is_timeout_or_url = (
+                            isinstance(exc, TimeoutError)
+                            or (isinstance(exc, URLError) and not isinstance(exc, HTTPError))
+                            or "timed out" in exc_lower
+                        )
 
                         if is_http_402:
-                            saw_quota_error = True
-                            break  # Advance to next tier immediately; if all 402, raise QuotaExhaustedError
+                            saw_real_402 = True
+                            break  # Advance to next tier immediately; if all fail with 402, raise QuotaExhaustedError
 
                         if is_rate_limit:
-                            saw_quota_error = True
+                            real_rate_limit_tiers.add(tier.name)
                             backoff = min(0.5 * (2**retry), 8.0)
                             time.sleep(backoff)
                             continue
-                        else:
-                            # Non-retriable error for this tier, advance immediately to next tier
+
+                        if is_timeout_or_url:
+                            # Allow 1 transient retry (5s backoff) on Tier 3 before failing over
+                            is_tier3 = "Tier 3" in tier.name or "mistral" in tier.model.lower()
+                            if is_tier3 and retry < max_retries_per_tier - 1:
+                                time.sleep(5.0)
+                                continue
                             break
+
+                        # Non-retriable error for this tier, advance immediately to next tier
+                        break
 
             error_msg = f"All cascade tiers exhausted after {total_attempts} attempts. Last error: {last_error}"
             span.set_attribute("llm.failure_reason", error_msg)
+            saw_quota_error = saw_real_402 or (
+                bool(self.tiers) and len(real_rate_limit_tiers) >= len(self.tiers)
+            )
             if saw_quota_error:
                 raise QuotaExhaustedError(error_msg) from last_error
             raise RuntimeError(error_msg) from last_error

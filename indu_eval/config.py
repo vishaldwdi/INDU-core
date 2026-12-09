@@ -132,6 +132,26 @@ class HarnessConfig(BaseModel):
         default_factory=lambda: os.getenv("FAULT_INJECTION_ENABLED", "false").lower() in ("1", "true", "yes"),
         description="Chaos testing toggle to simulate upstream HTTP 429/503 rate limits",
     )
+    tier1_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("TIER1_TIMEOUT_SECONDS", "120.0")),
+        gt=0,
+        description="HTTP timeout for Tier 1 completions (env: TIER1_TIMEOUT_SECONDS)",
+    )
+    tier2_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("TIER2_TIMEOUT_SECONDS", "120.0")),
+        gt=0,
+        description="HTTP timeout for Tier 2 completions (env: TIER2_TIMEOUT_SECONDS)",
+    )
+    tier3_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("TIER3_TIMEOUT_SECONDS", "120.0")),
+        gt=0,
+        description="HTTP timeout for Tier 3 completions (env: TIER3_TIMEOUT_SECONDS)",
+    )
+    judge_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("JUDGE_TIMEOUT_SECONDS", "180.0")),
+        gt=0,
+        description="HTTP timeout for CrossFamilyJudge completions (env: JUDGE_TIMEOUT_SECONDS)",
+    )
 
     @property
     def nim_base_url(self) -> str:
