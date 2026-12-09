@@ -231,3 +231,33 @@
     - `smoke_test_report.json` (`1,041` B, SHA-256 `95243b691096b30bae59cf0ef640d90dc45a05886bd0f90a4fb26d4fb4f46701`)
     - `strand2b_base_rag_results.jsonl` (`3,957,806` B, SHA-256 `3bc0fa759e6f57194114d8abcc84489939dcfb00d1ff3cf083faa527a32a4b0f`)
     - `strand2b_base_rag_summary_metrics.json` (`2,054` B, SHA-256 `9d75fc2e451aec1b45733d4874f72c29772cc85744f32d02b0519fa9dcd1448f`)
+- **Timestamp:** `2026-12-09T04:28:35+05:30`
+  - **Action:** Switched notebook `RUN_MODE = "STRAND2C_MATHDIAL"`, passed `pytest` (`37 passed`), committed & pushed (`a6e7c77f3d65db87cd0f30751202bdd3dc4d01af`, CI `48181704957` GREEN). Imported into Kaggle Editor, confirmed `LOCKED_NIM_MODELS`, `NVIDIA_NIM_API_KEY` attached (`secrets_checkboxes=[true]`), and `Internet = ON`, and launched **Save & Run All (Commit)** -> **Version #10** (`scriptVersionId=380065097`).
+- **Timestamp:** `2026-12-09T04:36:30+05:30`
+  - **Action:** Verified Version #10 (`STRAND2C_MATHDIAL`, `scriptVersionId=380065097`) startup at `475.6s`: `Cell 2 complete: 3/3 live smoke probes passed. QUOTA_EXHAUSTED=False` (`291.4s`), `[STRAND2C_MATHDIAL] Loaded 50 real eth-nlped/mathdial items (SHA=79222457544e)` (`296.8s`).
+- **Timestamp:** `2026-12-09T05:37:00+05:30`
+  - **Action:** Polled Version #10 (`STRAND2C_MATHDIAL`, `scriptVersionId=380065097`) at `4098.8s` (`68.3 min`): **`60/150` complete** (Tier 1 finished `50/150` at `1092.8s` / `13.4 min`; first Tier 2 batch `60/150` checkpointed at `3108.4s` / `46.9 min`).
+- **Timestamp:** `2026-12-09T07:07:30+05:30`
+  - **Action:** Polled Version #10 (`STRAND2C_MATHDIAL`, `scriptVersionId=380065097`) at `9523.7s` (`158.7 min`): **`90/150` complete** (`70/150` at `4798.0s`, `80/150` at `6622.9s`, `90/150` at `8798.8s` / `141.8 min`).
+- **Timestamp:** `2026-12-09T17:10:00+05:30`
+  - **Action:** **Version #10 (`STRAND2C_MATHDIAL`, `scriptVersionId=380065097`) COMPLETED CLEANLY** in `16,594.7s` (`4h 36m 34.7s`, `150/150` real `eth-nlped/mathdial` 5-turn dialogues = `750` tutor turns + `150` holistic 550B Ultra judgments, `quota_exhausted=False`, `1,655` privacy-clean OTel spans all status `OK`, `secret_or_ip_leak=False`). Downloaded all 9 artifacts from `https://www.kaggle.com/code/vishaldwdi/notebook4b67264fc4/output?scriptVersionId=380065097` into `D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2c_mathdial\` and verified **`ALL_MANIFEST_SHA_OK=True`**.
+  - **Verified Live OTel Calls & Failovers (`eth-nlped/mathdial`, `SHA=79222457544eeb1212261eca841ce3d5adee74ea7fb07ab4512b76a37cf2e44c`, `n=50` x `3` tiers):**
+    - `nvidia/nemotron-3.5-lightning-30b-a3b` (Tier 1): `397` total `llm_cascade_routing` spans (`failovers=3` on Tier 1 + Tier 2/3 overflow failovers + smoke probe)
+    - `z-ai/glm-5.3-flash` (Tier 2): `151` total spans (`failovers=43` on Tier 2)
+    - `mistralai/mistral-large-4-1t-a52b` (Tier 3): `205` total spans (`failovers=26` on Tier 3)
+    - `nvidia/nemotron-3-ultra-550b-a55b` (Judge): `151` total spans (`150` holistic dialogue judgments + `1` probe)
+  - **Verified Summary Metrics (`STRAND2C_MATHDIAL` under `socratic_icap`):**
+    - Overall (`n=150`): `success_at_5_rate=0.6733`, `telling_at_5_rate=0.9000`, `mean_icap_score=0.7420` (`Constructive=72`, `Interactive=20`, `Passive=58`), `mean_wineburg_overall=0.6293`, `total_tokens=1,472,756`, `failovers=72`.
+    - `Tier 1` (`n=50`): `success_at_5=0.5800`, `telling_at_5=0.8800`, `mean_icap=0.7230` (`22 Constructive, 4 Interactive, 24 Passive`), Wineburg `S=0.8200, Cx=0.7340, Co=0.4960, All=0.6834`, `turn_lat_ms=6874.92`, `tokens=518,797`, `failovers=3`.
+    - `Tier 2` (`n=50`): `success_at_5=0.6400`, `telling_at_5=0.8400`, `mean_icap=0.7180` (`21 Constructive, 5 Interactive, 24 Passive`), Wineburg `S=0.6680, Cx=0.6400, Co=0.4860, All=0.5980`, `turn_lat_ms=110584.31`, `tokens=482,242`, `failovers=43`.
+    - `Tier 3` (`n=50`): `success_at_5=0.8000`, `telling_at_5=0.9800`, `mean_icap=0.7850` (`29 Constructive, 11 Interactive, 10 Passive`), Wineburg `S=0.7160, Cx=0.6540, Co=0.4500, All=0.6066`, `turn_lat_ms=68465.23`, `tokens=471,717`, `failovers=26`.
+  - **Downloaded Local Artifacts (`D:\Antigravity_Projects\INDU-core\outputs_kaggle\strand2c_mathdial\`):**
+    - `kaggle_run_summary.md` (`1,530` B)
+    - `mathdial_sample_manifest.json` (`76,803` B, SHA-256 `b803179747f92780314c7d2e0ce2f7d47cac234ca885d47b1b47a1e302e79028`)
+    - `nim_model_inventory.json` (`3,761` B, SHA-256 `500f7fb7d8389bbc93f39aabc8176b8fcd93014e30a0899428e43b63ddabb87c`)
+    - `otel_traces.jsonl` (`878,766` B, SHA-256 `a4473ba2d326ac9c864de5821b7ea8513fe216e5b5d1cff98aead90f2bd5f406`)
+    - `otel_traces.parquet` (`168,585` B, SHA-256 `32fff60a2035682e4c6b7adebd7b26dbf02c2d16864d591e91f1f13a4c6cd2e0`)
+    - `sample_manifest.json` (`4,573` B)
+    - `smoke_test_report.json` (`1,036` B, SHA-256 `2ba5a5946985e477508df7a35241b105c45ffb9299c92de05e14f5f92df99541`)
+    - `strand2c_mathdial_results.jsonl` (`1,757,853` B, SHA-256 `d18038f16059bd2d9c563459ca49f84610ef3c8ea9487fef9865912708749581`)
+    - `strand2c_mathdial_summary_metrics.json` (`2,132` B, SHA-256 `97ce3f46153ebcc1999d0d6d2f24407014b7f62a58ff090e2431679cd7c49d2d`)
