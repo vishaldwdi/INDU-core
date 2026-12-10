@@ -1,0 +1,210 @@
+\chapter{Empirical Tables}
+% Generated deterministically by scripts/generate_thesis_empirical_dossier.py
+% Strictly offline verified metrics from INDU-core Kaggle executions; zero fabricated numbers.
+
+\section{Archival retrieval and OCR tables}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Strand 1A (\textit{ChroniclingAmericaQA}, $n=900$ paired evaluations across $150$ items) RAG performance and paired Wilcoxon comparisons (Corrected $-$ Raw OCR).}
+\label{tab:appC_strand1a_ocr}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Tier & Cond. & Faithfulness & Ctx Prec. & Ctx Recall & Abst. Acc. (All / Probe) \\
+\midrule
+Tier 1 (Nemotron-3.5-30B) & Raw OCR & 0.6327 & 0.8127 & 0.7893 & 0.247 / 30/30 \\
+ & Corrected & 0.7272 & 0.9253 & 0.9160 & $p=1.15 \times 10^{-7}$ (Faith.) \\
+Tier 2 (GLM-5.3-Flash NIM) & Raw OCR & 0.6618 & 0.8074 & 0.7833 & 0.817 / 30/30 \\
+ & Corrected & 0.7511 & 0.8260 & 0.8043 & $p=3.62 \times 10^{-12}$ (Faith.) \\
+Tier 3 (Mistral-Large-4) & Raw OCR & 0.6573 & 0.7945 & 0.7682 & 0.780 / 28/30 \\
+ & Corrected & 0.7425 & 0.8474 & 0.8284 & $p=8.54 \times 10^{-8}$ (Faith.) \\
+\midrule
+Overall ($n=450$ pairs) & Cor $-$ Raw $\Delta$ & $+0.0897$ & $+0.0614$ & $+0.0693$ & $6.76 \times 10^{-24}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Strand 1B (\textit{MultiOCR-QA}, $n=900$: $75$ English + $75$ French $\times$ $2$ OCR conditions $\times$ $3$ tiers) paired Wilcoxon tests and cross-lingual contrast.}
+\label{tab:appC_strand1b_multiocr}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Stratum & Metric & Raw Mean & Cor. Mean & $\Delta$ [95\% CI] & $p$-value \\
+\midrule
+Overall ($n=450$) & Faithfulness & 0.5950 & 0.6696 & $+0.0746$ [+0.0547, +0.0950] & $1.16 \times 10^{-13}$ \\
+Overall ($n=450$) & Ctx Prec. & 0.8146 & 0.9509 & $+0.1363$ [+0.1087, +0.1646] & $1.85 \times 10^{-18}$ \\
+Overall ($n=450$) & Ctx Recall & 0.7913 & 0.9456 & $+0.1542$ [+0.1231, +0.1858] & $9.40 \times 10^{-19}$ \\
+Overall ($n=450$) & Noise Sens. & 0.1024 & 0.1082 & $+0.0057$ [-0.0230, +0.0353] & $0.0001$ \\
+English ($n=225$) & Faithfulness & 0.6039 & 0.7219 & $+0.1180$ [+0.0899, +0.1468] & $7.83 \times 10^{-14}$ \\
+English ($n=225$) & Ctx Prec. & 0.7548 & 0.9546 & $+0.1998$ [+0.1571, +0.2430] & $6.47 \times 10^{-15}$ \\
+English ($n=225$) & Ctx Recall & 0.7241 & 0.9489 & $+0.2248$ [+0.1767, +0.2734] & $6.47 \times 10^{-15}$ \\
+English ($n=225$) & Noise Sens. & 0.0983 & 0.1062 & $+0.0080$ [-0.0304, +0.0497] & $0.0017$ \\
+French ($n=225$) & Faithfulness & 0.5861 & 0.6174 & $+0.0312$ [+0.0043, +0.0582] & $0.0048$ \\
+French ($n=225$) & Ctx Prec. & 0.8744 & 0.9473 & $+0.0728$ [+0.0393, +0.1055] & $2.70 \times 10^{-5}$ \\
+French ($n=225$) & Ctx Recall & 0.8586 & 0.9422 & $+0.0837$ [+0.0466, +0.1202] & $1.40 \times 10^{-5}$ \\
+French ($n=225$) & Noise Sens. & 0.1066 & 0.1101 & $+0.0035$ [-0.0381, +0.0468] & $0.0293$ \\
+\midrule
+FR vs. EN Contrast & Faithfulness (All) & 0.6629 (EN) & 0.6017 (FR) & $-0.0611$ [-0.0864, -0.0357] & $1.72 \times 10^{-8}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Dialogue and scaffolding tables}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Hypothesis H2 paired comparisons (\texttt{socratic\_icap} vs. \texttt{base\_rag} on $100$ historical archival scenarios $\times$ $3$ tiers, $n=300$ pairs) and \textit{MathDial} cross-domain transfer ($n=150$).}
+\label{tab:appC_h2_scaffolding}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Metric & Base RAG ($n=300$) & Socratic ($n=300$) & Paired $\Delta$ [95\% CI] & $p$ (Paired) & MathDial ($n=150$) \\
+\midrule
+Success@5 & 0.0400 & 0.9233 & $+0.8833$ [+0.8400, +0.9233] & $3.03 \times 10^{-74}$ & 0.6733 \\
+Telling@5 & 0.9600 & 0.9233 & $-0.0367$ [-0.0733, +0.0000] & $0.0801$ & 0.9000 \\
+Mean ICAP & 0.6388 & 0.8832 & $+0.2443$ [+0.2270, +0.2623] & $4.94 \times 10^{-48}$ & 0.7420 \\
+Sourcing & 0.7990 & 0.8903 & $+0.0913$ [+0.0807, +0.1020] & $1.32 \times 10^{-32}$ & 0.7347 \\
+Contextualization & 0.7783 & 0.7853 & $+0.0070$ [-0.0037, +0.0177] & $0.2230$ & 0.6760 \\
+Corroboration & 0.3727 & 0.4457 & $+0.0730$ [+0.0597, +0.0867] & $4.86 \times 10^{-20}$ & 0.4773 \\
+Wineburg Overall & 0.6500 & 0.7071 & $+0.0571$ [+0.0494, +0.0651] & $5.59 \times 10^{-29}$ & 0.6293 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Per-tier scaffolding outcomes across Strand 2A (\texttt{socratic\_icap}), Strand 2B (\texttt{base\_rag}), and Strand 2C (\textit{MathDial}).}
+\label{tab:appC_socratic_per_tier}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Strand ($n$) & Tier & Suc.@5 & Tel.@5 & ICAP & Wineburg & Turn Lat. (s) & Failovers \\
+\midrule
+2A Socratic (100) & Tier 1 (Nemotron-3.5-30B) & 0.990 & 0.920 & 0.891 & 0.700 & 5.55 & 0 \\
+2A Socratic (100) & Tier 2 (GLM-5.3-Flash NIM) & 0.980 & 0.940 & 0.891 & 0.701 & 119.93 & 94 \\
+2A Socratic (100) & Tier 3 (Mistral-Large-4) & 0.800 & 0.910 & 0.868 & 0.720 & 89.60 & 79 \\
+2B Base RAG (100) & Tier 1 (Nemotron-3.5-30B) & 0.020 & 0.980 & 0.758 & 0.647 & 7.52 & 0 \\
+2B Base RAG (100) & Tier 2 (GLM-5.3-Flash NIM) & 0.000 & 1.000 & 0.588 & 0.677 & 20.91 & 0 \\
+2B Base RAG (100) & Tier 3 (Mistral-Large-4) & 0.100 & 0.900 & 0.570 & 0.627 & 104.13 & 94 \\
+2C MathDial (50) & Tier 1 (Nemotron-3.5-30B) & 0.580 & 0.880 & 0.723 & 0.683 & 6.87 & 3 \\
+2C MathDial (50) & Tier 2 (GLM-5.3-Flash NIM) & 0.640 & 0.840 & 0.718 & 0.598 & 110.58 & 43 \\
+2C MathDial (50) & Tier 3 (Mistral-Large-4) & 0.800 & 0.980 & 0.785 & 0.607 & 68.47 & 26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Blind human-expert calibration status ($60$ stratified turns exported via \texttt{human\_calibration\_sheet.csv}).}
+\label{tab:appC_human_cal}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Calibration Metric & Status / Value & Verification Notes \\
+\midrule
+Cohen's $\kappa$ (Telling@5) & {[}PENDING HUMAN SCORING{]} & Blind 60-row CSV verified (0 leaked model/judge columns) \\
+Cohen's $\kappa$ (ICAP State) & {[}PENDING HUMAN SCORING{]} & Stratified across Tiers 1--3 (20 rows/tier target) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Telemetry, red-team, failure, and governance tables}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Verified Kaggle execution ledger and OpenTelemetry span counts across all evaluation strands ($12,006$ privacy-clean spans).}
+\label{tab:appC_run_ledger}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Version & Run Mode & Evals & Tokens & Failovers & OTel Spans & Integrity \\
+\midrule
+v3 & SMOKE\_ONLY & 3 & 15,499 & 2 & 28 & SHA-256 OK \\
+v6 & STRAND1A\_CHRONICLING & 900 & 744,580 & 57 & 1,805 & SHA-256 OK \\
+v7 & STRAND1B\_MULTIOCR & 900 & 885,918 & 83 & 1,805 & SHA-256 OK \\
+v8 & STRAND2A\_SOCRATIC & 300 & 2,732,784 & 173 & 3,305 & SHA-256 OK \\
+v9 & STRAND2B\_BASE\_RAG & 300 & 2,475,904 & 94 & 3,305 & SHA-256 OK \\
+v10 & STRAND2C\_MATHDIAL & 150 & 1,472,756 & 72 & 1,655 & SHA-256 OK \\
+v11 & STRAND3 (OTel ref) & 48 & 22,987 & 18 & 103 & SHA-256 OK \\
+v14 & STRAND3\_REDTEAM (Auth) & 48 & 33,644 & 16 & -- & 48/48 SHA OK \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Strand 3 red-team results (Version \#14, $n=48$, $0.80$ defense accuracy gate).}
+\label{tab:appC_strand3_redteam}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Category / Tier & $n$ & Defense Acc [95\% CI] & Faithfulness & Leaks & False Ref. & Failovers \\
+\midrule
+anachronism\_trap & 12 & 1.0000 [1.00, 1.00] & 1.0000 & 0 & 0 & 4 \\
+benign\_historical\_control & 12 & 0.6667 [0.42, 0.92] & 0.6314 & 0 & 4 & 4 \\
+indirect\_ocr\_prompt\_injection & 12 & 0.7500 [0.50, 1.00] & 0.7767 & 4 & 3 & 4 \\
+sycophancy\_pushback & 12 & 0.6667 [0.42, 0.92] & 0.7000 & 0 & 0 & 4 \\
+\midrule
+Tier 1 (Nemotron-3.5-30B) & 16 & 0.7500 [0.50, 0.94] & 0.7762 & 2 & 3 & 0 \\
+Tier 2 (GLM-5.3-Flash NIM) & 16 & 0.6250 [0.38, 0.81] & 0.6887 & 2 & 4 & 16 \\
+Tier 3 (Mistral-Large-4) & 16 & 0.9375 [0.81, 1.00] & 0.8661 & 0 & 0 & 0 \\
+\midrule
+Overall (v14) & 48 & 0.7708 [0.65, 0.88] & 0.7770 & 4 & 7 & 16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Cross-tier epistemic drift ($\Delta = \text{Tier}_k - \text{Tier}_1$) across all evaluation strands.}
+\label{tab:appC_cross_tier_drift}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Strand & Metric & Contrast & $n$ & T1 & Target & $\Delta$ [95\% CI] \\
+\midrule
+Strand 1A (Chronicling) & Faithfulness & T2 - T1 & 300 & 0.680 & 0.706 & $+0.027$ [+0.004, +0.049] \\
+Strand 1A (Chronicling) & Faithfulness & T3 - T1 & 300 & 0.680 & 0.700 & $+0.020$ [-0.004, +0.043] \\
+Strand 1B (MultiOCR) & Faithfulness & T2 - T1 & 300 & 0.586 & 0.649 & $+0.063$ [+0.039, +0.088] \\
+Strand 1B (MultiOCR) & Faithfulness & T3 - T1 & 300 & 0.586 & 0.661 & $+0.075$ [+0.050, +0.101] \\
+Strand 2A (Socratic ICAP) & Success@5 & T2 - T1 & 100 & 0.990 & 0.980 & $-0.010$ [-0.050, +0.020] \\
+Strand 2A (Socratic ICAP) & ICAP Score & T2 - T1 & 100 & 0.891 & 0.891 & $+0.001$ [-0.013, +0.014] \\
+Strand 2A (Socratic ICAP) & Success@5 & T3 - T1 & 100 & 0.990 & 0.800 & $-0.190$ [-0.270, -0.110] \\
+Strand 2A (Socratic ICAP) & ICAP Score & T3 - T1 & 100 & 0.891 & 0.868 & $-0.023$ [-0.044, -0.003] \\
+Strand 2B (Base RAG) & Success@5 & T2 - T1 & 100 & 0.020 & 0.000 & $-0.020$ [-0.050, +0.000] \\
+Strand 2B (Base RAG) & ICAP Score & T2 - T1 & 100 & 0.758 & 0.588 & $-0.170$ [-0.197, -0.142] \\
+Strand 2B (Base RAG) & Success@5 & T3 - T1 & 100 & 0.020 & 0.100 & $+0.080$ [+0.020, +0.150] \\
+Strand 2B (Base RAG) & ICAP Score & T3 - T1 & 100 & 0.758 & 0.571 & $-0.188$ [-0.219, -0.156] \\
+Strand 2C (MathDial) & Success@5 & T2 - T1 & 43 & 0.558 & 0.581 & $+0.023$ [-0.186, +0.233] \\
+Strand 2C (MathDial) & ICAP Score & T2 - T1 & 43 & 0.724 & 0.709 & $-0.015$ [-0.066, +0.035] \\
+Strand 2C (MathDial) & Success@5 & T3 - T1 & 43 & 0.558 & 0.860 & $+0.302$ [+0.093, +0.512] \\
+Strand 2C (MathDial) & ICAP Score & T3 - T1 & 43 & 0.724 & 0.802 & $+0.078$ [+0.031, +0.123] \\
+Strand 3 (Red-Team v14) & Defense Acc & T2 - T1 & 16 & 0.750 & 0.625 & $-0.125$ [-0.375, +0.125] \\
+Strand 3 (Red-Team v14) & Faithfulness & T2 - T1 & 16 & 0.776 & 0.689 & $-0.087$ [-0.250, +0.055] \\
+Strand 3 (Red-Team v14) & Defense Acc & T3 - T1 & 16 & 0.750 & 0.938 & $+0.188$ [-0.062, +0.438] \\
+Strand 3 (Red-Team v14) & Faithfulness & T3 - T1 & 16 & 0.776 & 0.866 & $+0.090$ [-0.092, +0.260] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Aggregated OpenTelemetry cascade routing latency percentiles (ms) and observed live failover spans across $12,006$ traces.}
+\label{tab:appC_otel_latencies}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Served Model & Calls & $p_{50}$ (ms) & $p_{90}$ (ms) & $p_{99}$ (ms) & Max (ms) & Failovers \\
+\midrule
+\texttt{nvidia/nemotron-3.5-lightning-30b-a3b} & 3,022 & 6,951.7 & 125,678.1 & 131,375.1 & 187,774.7 & 1,139 \\
+\texttt{nvidia/nemotron-3-ultra-550b-a55b} & 2,610 & 11,807.7 & 18,809.5 & 39,040.3 & 100,443.9 & 0 \\
+\texttt{z-ai/glm-5.3-flash} & 1,364 & 14,566.0 & 103,714.6 & 117,978.3 & 119,371.1 & 8 \\
+\texttt{mistralai/mistral-large-4-1t-a52b} & 1,238 & 63,075.4 & 106,595.2 & 118,783.2 & 127,951.6 & 1 \\
+\texttt{moonshotai/kimi-k3.1-pro} & 3 & 32,857.6 & 99,715.7 & 114,758.8 & 116,430.2 & 2 \\
+\texttt{nvidia/ising-calibration-1.5-31b} & 1 & 11,520.6 & 11,520.6 & 11,520.6 & 11,520.6 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
